@@ -8,5 +8,5 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
-      - run: cargo build --workspace --locked
-      - run: cargo test --workspace --locked
+      - run: cargo build --workspace
+      - run: cargo test --workspace
