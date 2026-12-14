@@ -63,3 +63,7 @@ Phase-Forge includes an RPM spec file (phase-forge.spec) for native distribution
 
 📄 License
 Licensed under the MIT License.
+
+## License
+
+Phase Forge is distributed under the Phase Forge Source-Available Licence 1.0 (`LicenseRef-Phase-Forge-Source-Available-1.0`). Individuals may use it freely, including on Linux; Linux distributions must obtain the author's prior written permission to package or redistribute it. See `LICENSE` and `LICENSING.md`.

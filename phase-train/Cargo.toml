@@ -2,6 +2,7 @@
 name = "phase-train"
 version = "0.1.0"
 edition = "2021"
+license-file.workspace = true
 
 [dependencies]
 phase-core = { path = "../phase-core" }

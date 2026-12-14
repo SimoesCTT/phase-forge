@@ -5,7 +5,7 @@ Version:        0.1.0
 Release:        1%{?dist}
 Summary:        Phase-domain machine learning and telemetry analytics ecosystem in Rust
 
-License:        MIT
+License:        LicenseRef-Phase-Forge-Source-Available-1.0
 URL:            https://github.com/SimoesCTT/phase-forge
 Source0:        %{name}-%{version}.tar.gz
 
@@ -17,6 +17,11 @@ Phase-Forge is a pure-Rust, zero-FFI phase-domain machine learning and
 real-time telemetry streaming package. It features complex-valued tensor math, 
 Wirtinger autodiff, ModReLU activations, and streaming Phase Locking Value (PLV) 
 anomaly detection.
+
+
+Source-available licence: Linux distributions must obtain the author's
+prior written permission to package or redistribute this software.
+This package is published by the author; see LICENSING.md.
 
 %package -n rust-phase-core-devel
 Summary:        Development library for phase-core crate
