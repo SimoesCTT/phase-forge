@@ -10,7 +10,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
-      - run: cargo build --workspace --release --locked
+      - run: cargo build --workspace --release
       - name: Package tarball
         run: |
           mkdir -p dist
