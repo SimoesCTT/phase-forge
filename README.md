@@ -1,5 +1,11 @@
 # Phase-Forge ⚡🌀
 
+
+<!-- payhip-funnel -->
+> **▶ Get Linux Phase-Forge ready to use:** [Buy on Payhip — instant download](https://payhip.com/b/gFvdj?utm_source=github&utm_medium=readme&utm_campaign=phase-forge) · Support: amexsimoes@gmail.com
+> Prefer building from source? This repo has you covered — see the install/build docs below.
+<!-- /payhip-funnel -->
+
 **Phase-Forge** is a 100% pure-Rust, zero-FFI phase-domain machine learning and real-time telemetry analytics ecosystem. 
 
 Traditional neural networks operate in real-valued vector spaces, treating time-series signals as static magnitudes and discarding phase relationships. Phase-Forge models signals as **complex-valued trajectories on Riemannian manifolds** ($z = r e^{i\theta}$), making it natively suited for harmonic analysis, quantum circuit compilation metrics, audio phase-space processing, and real-time system telemetry anomaly detection.
