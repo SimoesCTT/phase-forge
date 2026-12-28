@@ -225,9 +225,8 @@ class H(BaseHTTPRequestHandler):
             self.send_json({"ok": True, "steps": total_steps(), "reservoirs": len(BRAINS), "books": [b.book for b in BRAINS]})
         elif u.path == "/state":
             st={"reservoirs":len(BRAINS),"steps":total_steps(),
-            "brains":[b.state() for b in BRAINS],
-            "note":"parallel phase reservoirs, merged readout = mean scores"}
-            st.pop("W", None); self.send_json(st)
+            "brains":[{k:v for k,v in b.state().items() if k!="W"} for b in BRAINS]}
+            self.send_json(st)
         elif u.path in ("/predict", "/generate"):
             text = (q.get("text") or ["the quick brown fox"])[0][:500]
             saved=[(b.zr[:],b.zi[:]) for b in BRAINS]
