@@ -1,0 +1,169 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Phase Forge — AI without a warehouse of GPUs</title>
+<meta name="description" content="Interactive phase-oscillator learning demo. 64 phasors, online learning, no GPU, runs in your browser.">
+<style>
+:root{--bg:#0b0e14;--card:#131926;--ink:#e8ecf4;--mut:#9aa7bd;--gold:#e3b341;--cyan:#4fd1c5;--red:#f26d6d}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 system-ui,sans-serif}
+main{max-width:1080px;margin:auto;padding:28px 18px 60px}
+h1{font-size:clamp(30px,6vw,54px);line-height:1.05;margin:.2em 0}h1 span{color:var(--gold)}
+.lede{color:var(--mut);font-size:19px;max-width:760px}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:16px}@media(max-width:760px){.grid{grid-template-columns:1fr}}
+.card{background:var(--card);border:1px solid #26314a;border-radius:14px;padding:16px}
+canvas{width:100%;height:auto;display:block;background:#0d1220;border-radius:10px}
+label{display:block;color:var(--mut);font-size:13px;margin:10px 0 4px}
+select,textarea,input[type=range]{width:100%}textarea{background:#0d1220;color:var(--ink);border:1px solid #26314a;border-radius:8px;padding:8px}
+button{background:var(--gold);color:#141414;border:0;border-radius:9px;padding:10px 16px;font-weight:700;cursor:pointer;margin:6px 6px 0 0}
+button.ghost{background:#26314a;color:var(--ink)}
+.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin:16px 0}@media(max-width:760px){.stats{grid-template-columns:repeat(2,1fr)}}
+.stat{background:var(--card);border:1px solid #26314a;border-radius:12px;padding:12px}.stat b{font-size:24px;color:var(--gold);display:block}.stat span{color:var(--mut);font-size:13px}
+a{color:var(--cyan)}code{background:#0d1220;padding:2px 6px;border-radius:6px}
+.small{color:var(--mut);font-size:14px}.warn{border-left:4px solid var(--gold);padding-left:12px}
+</style></head><body><main>
+<p class="small">SIMOESCTT · OLYSSIPO · PURE RUST CORE · THIS PAGE IS A JAVASCRIPT PORT OF THE SAME MODEL</p>
+<h1>Phase Forge<br><span>AI without a warehouse of GPUs.</span></h1>
+<p class="lede">Talk to it below. Sixty-four oscillators ingest a stream, synchronise to it, and learn online to predict what comes next. No GPU, no training run, no server — it is learning in your browser, right now.</p>
+
+<div class="stats">
+<div class="stat"><b id="plv">0.00</b><span>phase synchrony (PLV)</span></div>
+<div class="stat"><b id="rmse">—</b><span>rolling prediction RMSE</span></div>
+<div class="stat"><b id="steps">0</b><span>steps learned</span></div>
+<div class="stat"><b>1,024 B</b><span>oscillator state (64 phasors)</span></div>
+</div>
+
+<div class="grid">
+<section class="card"><h2>The oscillators</h2>
+<canvas id="phasors" width="480" height="480" aria-label="Phasor visualisation"></canvas>
+<p class="small">Each dot is one oscillator: angle = phase, distance from centre = amplitude. Frequencies are mapped from Riemann zeta-zero heights. When the stream has structure, they fall into step.</p></section>
+
+<section class="card"><h2>Feed it</h2>
+<label for="source">Signal source</label>
+<select id="source">
+<option value="chord">Sine chord (easy)</option>
+<option value="mackey" selected>Mackey–Glass chaos (hard)</option>
+<option value="lorenz">Lorenz attractor x</option>
+<option value="text">Your text</option>
+<option value="numbers">Your numbers</option>
+</select>
+<label for="feed">Text or numbers to ingest (for the last two sources)</label>
+<textarea id="feed" rows="3">the quick brown fox jumps over the lazy dog. phase forge learns the rhythm of this sentence, then predicts it.</textarea>
+<label>Coupling between oscillators <span id="coupv">0.12</span></label>
+<input type="range" id="coup" min="0" max="0.5" step="0.01" value="0.12">
+<label>Noise <span id="noisev">0.00</span></label>
+<input type="range" id="noise" min="0" max="0.5" step="0.01" value="0">
+<label>Speed</label>
+<input type="range" id="speed" min="1" max="40" step="1" value="8">
+<div>
+<button id="toggle">Pause</button>
+<button id="reset" class="ghost">Reset brain</button>
+<button id="freeze" class="ghost">Freeze learning</button>
+</div>
+<p class="small" id="status">Learning online: only the readout weights change (normalised LMS). Freeze learning and watch prediction decay when you switch source — that is the difference between memorising and adapting.</p>
+</section>
+</div>
+
+<section class="card" style="margin-top:16px"><h2>Input vs prediction</h2>
+<canvas id="wave" width="1000" height="260" aria-label="Waveform: input versus prediction"></canvas>
+<p class="small"><span style="color:var(--cyan)">— input</span> &nbsp; <span style="color:var(--gold)">— one-step-ahead prediction</span></p></section>
+
+<section class="card" style="margin-top:16px"><h2>How it learns</h2>
+<p>Each oscillator holds a phasor <code>z = a + bi</code>. Every step it rotates by its own frequency, decays, receives the input, and hears its ring neighbour phase-shifted by the golden angle:</p>
+<p><code>zᵢ ← dᵢ·e<sup>iθᵢ</sup>zᵢ + gᵢ·u + c·e<sup>iφ</sup>zᵢ₋₁</code>, then a smooth soft-clamp keeps amplitudes bounded so phases stay meaningful.</p>
+<p>Learning is synchronisation plus a trained readout. In the Rust core the readout is ridge regression, closed form, one linear solve, then quantised to int8 — the shipped model is a few hundred bytes of head plus regenerable oscillator parameters from a seed. On this page the readout learns online instead, so you can watch it adapt live.</p>
+<h3>Measured, not promised</h3>
+<p class="small">Rust core, CPU single thread, 10 seeds, normalised RMSE (lower is better). Mackey–Glass one-step: phase reservoir <b>0.0037</b> vs tanh echo-state network 0.0247, AR(10) 0.0266, persistence 0.1484. Lorenz-x: <b>0.0160</b> vs ESN 0.0447. NARMA-10: <b>0.4113</b> vs ESN 0.5231. Synthetic anomaly shift: 93.6% detection at 4.9% false-positive rate. Inference ≈ 4.8 million steps/sec. Energy figures are estimates, not measurements.</p>
+<p class="warn small"><b>Honest limits.</b> This is a small streaming predictor and anomaly detector, not a language model and not AGI. It will not write essays. The gamma-frequency distribution helps in our tests; “zeta zeros in order are magic” is <i>not</i> established — shuffled-gamma and log-spaced ablations are built into the Rust core precisely to keep that claim honest. Benchmarks above are on standard chaotic series, not your data; bring your own stream and measure.</p>
+<p><a href="https://github.com/SimoesCTT/phase-forge">Source on GitHub</a> · <a href="https://payhip.com/b/gFvdj">Phase Forge on Payhip</a> · <a href="https://simoesctt.github.io/aegis-ai-blocker/">Aegis — the all-in-one AI blocker</a></p>
+<p class="small">© Americo Simoes / OLYSSIPO. Source-Available Licence: individual use open; Linux distros may not package or redistribute without written permission.</p>
+</section>
+</main>
+<script>
+"use strict";
+// JS port of phase-ai-cpu PhaseReservoir (same equations, gamma table).
+const GAMMA=[14.1347251417,21.0220396388,25.0108575801,30.4248761259,32.9350615877,37.5861781588,40.9187190121,43.3270732809,48.0051508812,49.7738324777,52.9703214777,56.4462476970,59.3470440026,60.8317785246,65.1125440481,67.0798105295,69.5464017112,72.0671576740,75.7046906991,77.1448400689,79.3373750202,82.9103808541,84.7354929805,87.4252746131,88.8091112076,92.4918992706,94.6513440405,95.8706342282,98.8311942182,101.3178510057,103.7255380405,105.4466230523,107.1686111843,111.0295355432,111.8746591769,114.3202209155,116.2266803213,118.7907828659,121.3701250026,122.9468292939,124.2568185543,127.5166838796,129.5787041999,131.0876885309,133.4977372026,134.7565097536,138.1160420545,139.7362089522,141.1237074040,143.1118458076,146.0009824868,147.4227653426,150.0535204207,150.9252576122,153.0246938112,156.1129092942,157.5975918179,158.8499881716,161.1889641376,163.0307096873,165.5370691870,167.1844399782,169.0945154375,169.9119764796];
+const N=64, GC=0.73736887808, GS=0.67549029426;
+let rngState=123456789;
+function rnd(){rngState^=rngState<<13;rngState^=rngState>>>17;rngState^=rngState<<5;return ((rngState>>>0)/4294967296);}
+const lo=Math.log(0.03),hi=Math.log(1.4);
+const theta=GAMMA.map(g=>Math.exp(lo+((g-GAMMA[0])/(GAMMA[N-1]-GAMMA[0]))*(hi-lo)));
+const decay=theta.map(t=>Math.min(0.995,Math.max(0.55,1-0.25*t)));
+const gain=Array.from({length:N},()=>(rnd()<0.5?-1:1)*(0.5+rnd()));
+let zr=new Float64Array(N),zi=new Float64Array(N),w=new Float64Array(2*N+1);
+let coupling=0.12,running=true,learning=true,steps=0,t=0,errAcc=0,errN=0;
+let histIn=[],histPred=[];
+// signal generators
+let mg=[1.2],lx=1,ly=1,lz=1,feedIdx=0;
+function nextInput(){
+  const src=document.getElementById('source').value; t++;
+  let u=0;
+  if(src==='chord'){u=0.6*Math.sin(t*0.11)+0.35*Math.sin(t*0.043+1.3)+0.2*Math.sin(t*0.31);}
+  else if(src==='mackey'){ // Mackey-Glass, tau=17, Euler dt=1 substeps
+    for(let s=0;s<10;s++){const x=mg[mg.length-1],xd=mg[Math.max(0,mg.length-171)]||1.2;
+      mg.push(x+0.1*(0.2*xd/(1+Math.pow(xd,10))-0.1*x));}
+    if(mg.length>400)mg=mg.slice(-300);
+    u=(mg[mg.length-1]-0.9)*2.2;
+  }
+  else if(src==='lorenz'){for(let s=0;s<8;s++){const dt=0.01;
+      const dx=10*(ly-lx),dy=lx*(28-lz)-ly,dz=lx*ly-8/3*lz;lx+=dx*dt;ly+=dy*dt;lz+=dz*dt;}
+    u=lx/18;}
+  else{const raw=document.getElementById('feed').value||'phase forge';
+    if(src==='text'){u=((raw.charCodeAt(feedIdx%raw.length)%64)/32)-1;feedIdx++;}
+    else{const nums=raw.split(/[^0-9.\-]+/).map(Number).filter(x=>isFinite(x));
+      if(!nums.length)return 0;const m=Math.max(...nums.map(Math.abs))||1;
+      u=nums[feedIdx%nums.length]/m;feedIdx++;}}
+  const noise=parseFloat(document.getElementById('noise').value);
+  return u+(rnd()*2-1)*noise;
+}
+function step(u){
+  const pr=zr.slice(),pi=zi.slice(),f=new Float64Array(2*N+1);
+  for(let i=0;i<N;i++){const prev=i===0?N-1:i-1,ct=Math.cos(theta[i]),st=Math.sin(theta[i]);
+    let a=decay[i]*(ct*pr[i]-st*pi[i])+coupling*(GC*pr[prev]-GS*pi[prev])+gain[i]*u;
+    let b=decay[i]*(st*pr[i]+ct*pi[i])+coupling*(GS*pr[prev]+GC*pi[prev]);
+    const s=1/Math.sqrt(1+(a*a+b*b)/4);zr[i]=a*s;zi[i]=b*s;}
+  f.set(zr);f.set(zi,N);f[2*N]=1;return f;
+}
+let prevF=null,prevPred=0;
+function tick(){
+  const u=nextInput();
+  if(prevF!==null){const e=u-prevPred;errAcc+=e*e;errN++;
+    if(learning){let norm=0;for(const v of prevF)norm+=v*v;
+      const lr=0.35/(1+norm);for(let i=0;i<w.length;i++)w[i]+=lr*e*prevF[i];}}
+  const f=step(u);let pred=0;for(let i=0;i<w.length;i++)pred+=w[i]*f[i];
+  prevF=f;prevPred=pred;steps++;
+  histIn.push(u);histPred.push(pred);
+  if(histIn.length>240){histIn.shift();histPred.shift();}
+}
+function draw(){
+  const c=document.getElementById('phasors'),x=c.getContext('2d');
+  x.clearRect(0,0,480,480);x.strokeStyle='#26314a';
+  [70,140,210].forEach(r=>{x.beginPath();x.arc(240,240,r,0,7);x.stroke();});
+  let sr=0,si=0;
+  for(let i=0;i<N;i++){const m=Math.hypot(zr[i],zi[i])||1e-9;
+    sr+=zr[i]/m;si+=zi[i]/m;
+    x.fillStyle=i%8?'#4fd1c5':'#e3b341';
+    x.beginPath();x.arc(240+zr[i]*105,240+zi[i]*105,4,0,7);x.fill();}
+  const plv=Math.hypot(sr,si)/N;
+  document.getElementById('plv').textContent=plv.toFixed(2);
+  document.getElementById('steps').textContent=steps.toLocaleString();
+  document.getElementById('rmse').textContent=errN?Math.sqrt(errAcc/errN).toFixed(3):'—';
+  const wc=document.getElementById('wave'),g=wc.getContext('2d');
+  g.clearRect(0,0,1000,260);g.strokeStyle='#26314a';
+  g.beginPath();g.moveTo(0,130);g.lineTo(1000,130);g.stroke();
+  const plot=(h,col)=>{g.strokeStyle=col;g.lineWidth=2;g.beginPath();
+    h.forEach((v,i)=>{const px=i/(239)*1000,py=130-Math.max(-1.6,Math.min(1.6,v))*75;
+      i?g.lineTo(px,py):g.moveTo(px,py);});g.stroke();};
+  plot(histIn,'#4fd1c5');plot(histPred,'#e3b341');
+}
+function loop(){if(running){const n=parseInt(document.getElementById('speed').value);
+  for(let i=0;i<n;i++)tick();draw();}requestAnimationFrame(loop);}
+document.getElementById('toggle').onclick=e=>{running=!running;e.target.textContent=running?'Pause':'Run';};
+document.getElementById('freeze').onclick=e=>{learning=!learning;e.target.textContent=learning?'Freeze learning':'Resume learning';
+  document.getElementById('status').textContent=learning?'Learning online again.':'Learning frozen: prediction now relies on what it already knows.';};
+document.getElementById('reset').onclick=()=>{zr.fill(0);zi.fill(0);w.fill(0);steps=0;errAcc=0;errN=0;histIn=[];histPred=[];prevF=null;};
+document.getElementById('coup').oninput=e=>{coupling=parseFloat(e.target.value);
+  document.getElementById('coupv').textContent=coupling.toFixed(2);};
+document.getElementById('noise').oninput=e=>{document.getElementById('noisev').textContent=parseFloat(e.target.value).toFixed(2);};
+document.getElementById('source').onchange=()=>{feedIdx=0;errAcc=0;errN=0;};
+loop();
+</script></body></html>
