@@ -24,3 +24,11 @@ improvement is scheduled; benchmarks vs n-gram baselines decide progress.
 © Americo Simoes / OLYSSIPO. Source-Available Licence: individual use
 open; Linux distros may not package or redistribute without written
 permission.
+
+## Parallel reservoirs (2026-12-29)
+Four reservoirs learn four books in parallel threads, each in a different
+phase key (frequency shift + codebook phase offset). Prediction merges
+readouts by mean score. State commits all four brains; old single-brain
+state loads into brain 0. Honest limit: Python threads share one CPU
+(GIL) and Render free is 0.1 CPU, so parallel means diversity/ensemble
+and 4x books in flight, not 4x wall-clock speed.
