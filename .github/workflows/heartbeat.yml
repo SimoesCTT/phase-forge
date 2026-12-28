@@ -1,6 +1,6 @@
 name: Phase Forge heartbeat
 
-# The AI lives in this repo: every 6 hours GitHub Actions (free CPU)
+# The AI lives in this repo: every hour GitHub Actions (free CPU)
 # fetches a public stream, the 64-phasor phase reservoir learns online,
 # and its updated brain (weights + counters) is committed back here.
 # No GPU, no server, no rent. Honest limit: one-step weather prediction
@@ -8,7 +8,7 @@ name: Phase Forge heartbeat
 
 on:
   schedule:
-    - cron: "17 */6 * * *"
+    - cron: "17 * * * *"
   workflow_dispatch:
 
 permissions:
