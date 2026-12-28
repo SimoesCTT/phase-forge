@@ -20,6 +20,7 @@ state commits), LEARN_CHUNK, COMMIT_EVERY_SEC.
 Stdlib only. No spending, no API keys required to learn.
 """
 import base64, hashlib, json, math, os, threading, time, urllib.request
+from operator import mul
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 ALPHABET = " abcdefghijklmnopqrstuvwxyz0123456789.,;:!?'-()/\n\"_=#*+<>[]{}|&%$@\\`~^"
@@ -103,7 +104,7 @@ class Brain:
             self.zr[i], self.zi[i] = zr, zi
     def scores(self):
         f = self.features()
-        return [sum(w * x for w, x in zip(row, f)) for row in self.W]
+        return [sum(map(mul, row, f)) for row in self.W]
     def learn_char(self, sym, nxt):
         """Predict next symbol from current phase state, then NLMS update."""
         f = self.features(); sc = self.scores()
