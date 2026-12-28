@@ -1,0 +1,2090 @@
+# Aegis — Block AI Everywhere
+
+![Aegis](docs/cover.png)
+
+**Aegis — the all-in-one AI blocker. Block AI scrapers taking your work, AI chatbots and AI features forced into your browser and phone, and AI trackers learning from you. One shield, everywhere. AI gets no data to learn on. Intruders get the decoy, the evidence, and the invoice.** For everyone who never consented. Aegis identifies 35 known AI crawlers and control
+tokens, generates blocking rules for robots.txt, nginx, Apache, Caddy and
+Cloudflare Workers, and analyses your access logs to show which AI crawlers
+hit your site, what paths they took, and whether they fetched robots.txt
+first. Rust desktop GUI + CLI, standard-library core, fully offline.
+
+**Get Aegis Pro (GUI + CLI + log analyser): US$29 one-time download —
+https://buy.stripe.com/aFacMYbuT9O9fsdgmfbbG0E** — also on Payhip https://payhip.com/b/EVADj and itch.io https://amexsimoesgmailcom.itch.io/aegis-the-all-in-one-ai-blocker — available immediately after payment. No refunds.
+
+Free: the robots.txt generator on the
+[landing page](https://simoesctt.github.io/aegis-ai-blocker/) and the CLI
+`robots` command.
+
+## Decoy mode (opt-in): intruders get the decoy
+They are not visitors. With decoy mode on, requests identifying as selected AI crawlers, following trap links, or scoring as disguised crawlers receive plausible generated decoy content — fake articles and facts with a per-site canary token and trap links only bots follow — instead of your real content, and intruder hits are logged/counted. Real human visitors and ordinary search engines always get the real site. Available in the WordPress plugin, Cloudflare Worker (DECOY=1), server configs (`aegis nginx-decoy|apache-decoy|caddy-decoy`) and CLI (`aegis decoy <site-seed> [path]`, `aegis decoy-robots <site-seed>`). Owner responsibility: decoy content is fake by design; do not point it at humans.
+
+## Phase 2: data-licence portal — AI pays for data
+
+Intruders get the decoy; paying guests get the real site. AI companies and
+crawler operators buy a data licence at the
+[portal](https://simoesctt.github.io/aegis-ai-blocker/licence.html) —
+**Site US$99/year, Catalogue US$999/year, Enterprise negotiated** — receive a
+signed licence key (`AEGIS1.<tier>.<expiry>.<site>.<signature>`, SHA-256 over
+the owner's secret), and present it as header `X-Aegis-Licence-Key` on every
+request. Licensed crawlers receive clean, canary-free content with
+attribution; unlicensed AI crawlers receive the decoy, and canaries prove
+the scrape if it surfaces. Discovery is machine-readable:
+`/.well-known/ai-data-licence.json` on every protected site (WordPress and
+Cloudflare serve it automatically), a licence line in robots.txt, and an
+agent/MCP manifest (`docs/ai-data-licence-mcp.json`). Owner tooling:
+`aegis licence-issue <secret> site <domain> 365`,
+`aegis licence-verify <secret> <key> <domain>`,
+`aegis licence-manifest <domain> <portal-url> <contact>`. WordPress: set the
+licence secret in Settings → Aegis AI Blocker. Cloudflare: set
+`LICENCE_SECRET` (and optionally `LICENCE_PORTAL`). No refunds. Honest
+limit: a key proves payment, not crawler identity — pair with user-agent
+checks and log analysis; leaked keys work until expiry or secret rotation.
+
+## Phase 3: automated thief invoicing — the decoy, the evidence, and the invoice
+
+Every phone and PC becomes a data centre AI has to pay for, and thieves
+get billed automatically. A canary hit, trap-link hit, or unlicensed
+known-crawler log entry becomes, with no manual paperwork:
+
+1. **Forensic evidence pack** (`evidence.json` + print/PDF-ready
+   `evidence.html`): crawler user-agent, IP, timestamp, trap path, canary
+   ID, verbatim log line (Exhibit A), terms breached, and a SHA-256 hash
+   chain (`hash = SHA-256(prev_hash | canonical incident)`) so tampering
+   with any earlier record breaks every later hash. Identity is labelled
+   with confidence: a company is named only when the declared user-agent
+   matches a known crawler, and then at *medium* confidence because
+   user-agents can be spoofed. Unknown scrapers are "Unidentified
+   operator" — never a guessed name.
+2. **Numbered settlement invoice** (`AEGIS-INV-YYYYMMDD-NNNN`, HTML/text/
+   JSON): one-year licence price × settlement multiplier (default 3 —
+   Site US$99 → **US$297**, Catalogue US$999 → **US$2,997**), due in 14
+   days, payment-link config point (Stripe links drop in; until then a
+   clearly-flagged placeholder, never a fake checkout).
+3. **Draft email** to the operator's abuse/legal contact route from its
+   own crawler documentation — polite, factual, evidence attached, no
+   threats beyond a lawful small-claims option.
+4. **Small-claims summary**: claimant, respondent, facts, amount,
+   exhibits — ready for a no-lawyers small-claims filing.
+
+Automation: `automation/aegis_watch.py scan` (cron-ready) scans logs /
+incident files, dedupes repeat hits, chains hashes, persists the invoice
+sequence, and queues each pack as `PENDING_OWNER_APPROVAL`.
+**Nothing is ever auto-sent.** A legal claim needs the owner's explicit
+yes; approval is one tap (`aegis_watch.py approve <entry>` produces a
+send-ready draft; the owner sends it). CLI: `aegis incidents-from-log`,
+`aegis evidence-pack`, `aegis evidence-verify`. GUI: Logs tab →
+"Phase 3: evidence + invoice".
+
+Honest legal limits: a canary proves inclusion of decoy content in a
+dataset/model; a log line proves a request with a declared user-agent.
+Neither guarantees a court outcome. The settlement amount is an offer to
+settle, not a court-awarded sum. Jurisdiction, limitation periods and
+small-claims caps vary. Not legal advice.
+
+## Honest limits
+
+robots.txt is voluntary. Honest crawlers (GPTBot, ClaudeBot, CCBot) obey it;
+determined scrapers ignore it or spoof a browser user-agent and rotate IPs.
+Server rules enforce a block at your edge against declared user-agents, and
+the log analyser flags disguised-crawler behaviour (volume, missing referer,
+no asset fetches, path enumeration) as a heuristic score for inspection —
+not proof. No tool can promise perfect detection or perfect blocking.
+Aegis raises the cost and shows you the evidence.
+
+Blocking AI *search* crawlers (OAI-SearchBot, PerplexityBot) costs citations
+in AI answers; blocking *training* crawlers costs nothing in search. The
+default policy blocks training + control tokens and keeps search/user-fetch.
+
+## Usage
+
+```sh
+aegis list                      # 35 known AI crawlers/tokens
+aegis robots > robots.txt       # default policy
+aegis robots --all              # block every AI crawler
+aegis nginx                     # edge rules (also: apache, caddy, cloudflare)
+aegis check-ua "Mozilla/5.0 (compatible; GPTBot/1.2)"
+aegis analyse /var/log/nginx/access.log
+aegis incidents-from-log /var/log/nginx/access.log example.com
+python3 automation/aegis_watch.py scan --log /var/log/nginx/access.log --site example.com --queue ~/aegis-queue
+aegis-gui                       # desktop GUI
+```
+
+## Build
+
+```sh
+cargo build --release
+cargo build --release --manifest-path gui/Cargo.toml
+cargo test --release
+```
+
+## The full suite
+
+- **Website side:** website crawler blocker (above), WordPress plugin
+  (`wordpress/`, installable zip in releases), Cloudflare Worker
+  (`cloudflare/`), free robots.txt generator on the landing page.
+- **Personal side:** browser extension (`extension/`, Chrome MV3 + Firefox)
+  hiding AI Overviews, Copilot blocks, AI widgets and upsells; DNS/hosts
+  blocklists (`dns/`: hosts, dnsmasq, Pi-hole, AdGuard, by category);
+  Android app (`android/`, offline, no internet permission) generating
+  per-category blocklists + AI-app disable guidance.
+- **AI Crawler Report:** `report/` generator + monthly process; sample
+  report is synthetic and labelled as such.
+
+Honest limits: Aegis cannot detect all AI-generated content, cannot remove
+AI inside closed apps, and robots.txt is voluntary. Blocking a DNS domain
+breaks that service entirely — your choice, per category.
+
+## Licence
+
+Source-Available Licence 1.0 — Copyright (c) 2026 Americo Simoes (OLYSSIPO).
+Individual use is open; Linux distributions and other redistributors may not
+package, redistribute or sell Aegis without prior written permission.
+Support: amexsimoes@gmail.com
+# Aegis — store copy & launch wiring
+
+## Positioning
+Aegis — the all-in-one AI blocker. Block AI scrapers taking your work, AI chatbots and AI features forced into your browser and phone, and AI trackers learning from you. One shield, everywhere. AI gets no data to learn on. Intruders get the decoy.
+Workplace line: "Your employees will actually have to do work."
+Price: US$29 one-time, no subscription. No refunds. Support amexsimoes@gmail.com.
+
+## Payhip (parent/browser step)
+Digital download only: no membership, no banner/template, no unlock-code wording.
+- Title: Aegis AI Blocker Pro — Block AI Everywhere
+- Price: US$29.00 one-time
+- Cover: docs/payhip-cover.png
+- File: aegis-ai-blocker-pro.zip from release v1.0.0
+- Visible, Software collection
+- Description: "Aegis is the all-in-one AI blocker. Block AI scrapers taking your work, AI chatbots and AI features forced into your browser and phone, and AI trackers learning from you. One shield, everywhere. AI gets no data to learn on. Includes Windows, macOS and Linux GUI + CLI, browser extension (Chrome/Firefox), Android app, WordPress plugin, Cloudflare Worker, DNS blocklists (hosts/dnsmasq/Pi-hole/AdGuard), robots.txt and server-rule generators, and a log analyser showing which AI crawlers hit your site. US$29 one-time, no subscription. Your download is available immediately after payment. You will get a ZIP file. Honest limits: robots.txt is voluntary, Aegis cannot detect all AI content or remove AI inside closed apps. No refunds. Support amexsimoes@gmail.com"
+- Verify cover, US$29.00, Add to Cart/Buy Now, "You will get a ZIP file"; Stripe link already wired everywhere; add Payhip URL alongside once live.
+
+## itch.io (parent/browser step)
+Tool, US$29 minimum/pay-more, cover docs/payhip-cover.png, same description, upload aegis-ai-blocker-pro.zip, tags: ai-blocker, privacy, browser-extension, wordpress, cloudflare, dns, robots-txt, windows, macos, linux, android.
+
+## Social copy (parent/browser or connector step)
+Facebook Systems/AERA/profile, Instagram, Threads:
+"Block AI everywhere. Aegis is the all-in-one AI blocker: AI scrapers taking your work, AI chatbots and AI features forced into your browser and phone, and AI trackers learning from you. One shield, everywhere. AI gets no data to learn on. Your employees will actually have to do work. Windows, macOS, Linux, Android, Chrome/Firefox extension, WordPress, Cloudflare and DNS blocklists. US$29 one-time, no subscription. Honest limits: robots.txt is voluntary and Aegis cannot remove AI inside closed apps. No refunds. https://buy.stripe.com/aFacMYbuT9O9fsdgmfbbG0E"
+X @CCT_OS (short):
+"Block AI everywhere. Aegis: scrapers, chatbots, AI features and AI trackers — one shield for browser, phone, desktop and your website. AI gets no data to learn on. US$29 one-time, no subscription. https://buy.stripe.com/aFacMYbuT9O9fsdgmfbbG0E"
+Skip Samaramas (music), Herni (Malay books), Olyssipo (books). Not AI Lounge.
+
+## Workplace / school tier
+"Aegis for Workplaces and Schools — Your employees will actually have to do work. One shield for every desk and classroom: block AI scrapers, chatbots, AI features and trackers across site, browser, phone and network DNS, per category, no data collected, no account, no telemetry. Site licence: amexsimoes@gmail.com. Honest limits: cannot remove AI inside closed apps, cannot detect all AI content, robots.txt is voluntary."
+
+
+## Phase 2 (2026-12-27): data-licence portal
+
+AI pays for data. Intruders get the decoy. Portal: https://simoesctt.github.io/aegis-ai-blocker/licence.html — Site US$99/year, Catalogue US$999/year, Enterprise negotiated. Licensed crawlers present X-Aegis-Licence-Key and get clean, canary-free content; unlicensed AI gets decoy + canaries. Machine-readable: /.well-known/ai-data-licence.json. No refunds.
+
+## Phase 3 (2026-12-27): automated thief invoicing
+Intruders get the decoy, the evidence, and the invoice. Canary/trap/log incidents auto-generate: forensic evidence pack (JSON + print-ready HTML, SHA-256 hash chain, confidence-labelled identification — company named only on known-crawler UA, medium confidence), numbered settlement invoice (licence x3: Site US$297, Catalogue US$2,997, due 14 days, Stripe payment-link config point), polite draft email to operator abuse/legal route, small-claims summary. automation/aegis_watch.py scan (cron-ready, dedupe, sequence, chain head) queues PENDING_OWNER_APPROVAL — NEVER auto-sent; owner approval is one tap. CLI incidents-from-log/evidence-pack/evidence-verify; GUI Logs tab button. Honest limits: canary proves inclusion, log proves request, court outcome not guaranteed, jurisdiction varies, settlement is an offer not a judgment.
+Social copy Phase 3: "Intruders get the decoy, the evidence, and the invoice. Aegis Phase 3 bills AI thieves automatically: canary evidence pack, settlement invoice (licence x3), small-claims summary — queued for owner approval. Your employees will actually have to do work. Your crawlers will actually have to pay. US$29 one-time, no refunds. https://payhip.com/b/EVADj"
+# Aegis Phase 2 — Data-Licence Portal (design + operations)
+
+Doctrine (Americo, 2026-12-27): sell, never give. Intruders get the decoy;
+AI pays for clean data; in the future AI will have to pay to get data at all.
+
+## What shipped
+- Portal page: docs/licence.html → https://simoesctt.github.io/aegis-ai-blocker/licence.html
+  Tiers: Site US$99/year, Catalogue US$999/year, Enterprise negotiated. No refunds.
+- Discovery: docs/.well-known/ai-data-licence.json (+ per-site serving in
+  WordPress and Cloudflare), robots.txt licence line, agent/MCP manifest
+  docs/ai-data-licence-mcp.json, <link rel="alternate"> on landing + portal.
+- Keys: AEGIS1.<tier>.<expiry-unix>.<site>.<sig32>,
+  sig32 = SHA-256(secret|tier|expiry|site)[0:32]. Owner secret never published.
+  Verified identically in Rust core, WordPress PHP and Cloudflare JS
+  (shared test vector, secret "test-secret").
+- Routing: valid key → real content (paying guest); no/invalid key →
+  Phase-1 routing (decoy/403 for selected AI crawlers, real site for humans).
+- CLI: aegis licence-issue / licence-verify / licence-manifest.
+
+## Payment route — ACTION REQUIRED (parent/Americo)
+Stripe connector only reaches the old olyssipocoffee.net account; the live
+Singapore account (acct_1Un11n65hFU3rFNe, Aegis US$29 link) is browser-only.
+Create two Payment Links there and paste URLs into PAYMENT_LINKS in
+docs/licence.html (single config point), then push:
+1. "Aegis Data Licence — Site (1 year)" US$99, recurring yearly or one-time,
+   description incl. "Licence key issued by email after payment. No refunds.",
+   collect email + crawler user-agent/site as custom fields if available.
+2. "Aegis Data Licence — Catalogue (1 year)" US$999, same terms.
+Until then portal buttons open a prefilled licence-request email — a working
+request route, no fake checkout, no sales claimed.
+
+## Issuing a key after payment
+1. Owner picks/keeps a long licence secret per site (WP setting / CF
+   LICENCE_SECRET env / origin config). Never publish it.
+2. `aegis licence-issue <secret> site <domain> 365` → email key to buyer.
+3. Buyer sends header `X-Aegis-Licence-Key: <key>` on every request.
+4. Revoke: rotate the secret (all keys die) or let expiry lapse.
+
+## Honest limits
+Key proves payment, not identity; leaked keys work until expiry/rotation;
+robots.txt voluntary; edge enforcement + canaries raise cost and prove theft.
+No sales yet — portal is live, demand unproven.
+# Aegis Phase 3 — Automated Thief Invoicing (design + operations)
+
+Doctrine (Americo, 2026-12-27): "we should automate it..automatically
+sends off invoices to the thieves with evidence" — with one safety rule
+stated plainly: **automation generates and queues; it never auto-sends a
+legal claim.** Sending requires the owner's explicit yes. Approval is one
+tap. Intruders get the decoy, the evidence, and the invoice.
+
+## What shipped
+- Rust core `src/phase3.rs` (std-only): incident model, confidence-labelled
+  identification, evidence pack (JSON + print/PDF-ready HTML), SHA-256 hash
+  chain, settlement invoice (numbered, due 14 days), draft email,
+  small-claims summary, log→incident extraction with dedupe, flat-JSON
+  incident parsing. 10 new unit tests (30 total).
+- CLI: `aegis incidents-from-log <log> <domain> [owner] [contact] [seed]`,
+  `aegis evidence-pack <incident.json|-> <outdir> [seq] [issue-date]
+  [pay-link] [prev-hash] [multiplier]`, `aegis evidence-verify <evidence.json>`.
+- Automation `automation/aegis_watch.py`: `scan` (cron-ready; logs and/or
+  incidents dir; dedupe fingerprints; persisted invoice sequence + hash-chain
+  head in `<queue>/state.json`), `list`, `approve` (produces send-ready
+  `.eml`, still does not send), `reject`. 4 Python tests.
+- GUI: Logs tab → "Phase 3: evidence + invoice (first intruder)".
+- Portal/landing/README/store copy updated; licence manifest now states
+  the unlicensed-use settlement terms machine-readably.
+
+## Money math (stated openly on every invoice)
+Settlement offer = one-year licence price × multiplier (default 3):
+Site US$99 → US$297; Catalogue US$999 → US$2,997. Line items split licence
+price + settlement premium. It is an offer to settle, not a court-awarded
+sum. Payment link is a config point: pass `--pay-link-site` /
+`--pay-link-catalogue` to the watcher (or the CLI arg). The one-year
+licence Stripe links are live on the portal (Site US$99
+https://buy.stripe.com/9B6cMY1Uj5xT0xj8TNbbG0F, Catalogue US$999
+https://buy.stripe.com/28E5kw7eDd0l3Jv2vpbbG0G), but a settlement invoice
+totals 3x, so it needs its own US$297 / US$2,997 payment link — do not
+point a settlement invoice at the US$99 link. Until settlement links
+exist, invoices carry
+`{{PAYMENT_LINK_SITE_US99}}` / `{{PAYMENT_LINK_CATALOGUE_US999}}` and the
+draft email flags it in an owner note — no fake checkout.
+
+## Identification honesty
+Company named only when the declared user-agent matches a known crawler,
+at MEDIUM identity confidence (UAs are spoofable; verify source IP against
+the operator's published ranges before filing). Event confidence is HIGH
+for trap hits / canary served / canary surfaced downstream, MEDIUM for a
+declared-crawler fetch. Unknown scrapers: "Unidentified operator", kept for
+pattern analysis, never invoiced on a guess. Contact route comes from the
+operator's own crawler documentation; no email address is invented —
+verify the abuse/legal address before sending.
+
+## Run it
+```sh
+cargo build --release
+./target/release/aegis incidents-from-log /var/log/nginx/access.log example.com
+python3 automation/aegis_watch.py scan --log /var/log/nginx/access.log \
+    --site example.com --queue ~/aegis-queue --aegis ./target/release/aegis
+python3 automation/aegis_watch.py list --queue ~/aegis-queue
+python3 automation/aegis_watch.py approve --queue ~/aegis-queue <entry-id>
+# cron (hourly scan; approval stays manual):
+# 17 * * * * /path/aegis_watch.py scan --log /var/log/nginx/access.log --site example.com --queue ~/aegis-queue >> ~/aegis-queue/watch.log 2>&1
+```
+
+## Honest legal limits
+A canary proves inclusion of decoy content in a dataset/model output; a
+log line proves a request with a declared user-agent. Neither guarantees a
+court outcome. Jurisdiction, limitation periods, and small-claims caps
+vary (Singapore small claims, for example, has its own limits and filing
+route — check before filing). This tooling is not legal advice. No sales
+or settlements claimed — Phase 3 is live, demand unproven.
+# Phase-AI CPU — AI without a warehouse of GPUs
+
+Prototype built 2026-12-28 from Americo's Phase Forge / Riemann-CTT /
+CTT recorder lineage (audio as phases, not samples).
+
+## The way
+Don't shrink a transformer. Change the substrate for streaming
+sequence work: a reservoir of 64 complex oscillators (phasors).
+Each step: rotate by its frequency, decay, hear the input and its
+ring neighbour, soft-clamp. Frequencies mapped from Riemann
+zeta-zero heights. Only the readout is trained — ridge regression,
+closed form, one linear solve on CPU. No backprop, no GPU, no
+dependencies, std-only Rust.
+
+Design corrected by Americo's own measured result (2026-12-18,
+`riemann-ctt-reservoir/RESULTS_PHASE_WEIGHTLESS.md`): phase-only
+equal-magnitude heads FAILED because amplitude — which oscillators
+to suppress — carries the signal, while 4-bit weights beat every
+phase variant. So: **phases for dynamics, int8 amplitudes for the
+head.** Gamma distribution vs log/shuffled ablations are built in;
+zeros-in-order is not claimed (shuffled tied/won in prior work and
+nearly ties here).
+
+## Measured (RESULTS.txt, 10 seeds, NRMSE lower=better)
+| task | phase-gamma | int8 head | ESN tanh-64 | AR(10) | persistence |
+|---|---|---|---|---|---|
+| Mackey-Glass 1-step | 0.0037 | 0.0076 | 0.0247 | 0.0266 | 0.1484 |
+| Lorenz-x 1-step | 0.0160 | 0.0283 | 0.0447 | 0.0593 | 0.2618 |
+| NARMA-10 | 0.4113 | 0.4258 | 0.5231 | — | — |
+
+Anomaly (synthetic amplitude/offset shift, labelled): detection
+0.936 at FPR 0.049. Inference 4.77M steps/sec single-thread in this
+VM. State 1,024 bytes. Shipped model 658 bytes. Binary 360 KB.
+Energy ESTIMATE only (not measured): 1.05–3.14 µJ/step assuming
+5–15 W core draw. Tests 6/6.
+
+Caveats: tasks are synthetic/standard chaotic series, one-step;
+ridge lambda=0.1 chosen from a sweep {1e-3..10} on these tasks
+(selection disclosed, not hidden); ESN baseline is same-size but
+not hyperparameter-tuned to death; no real sensor data yet —
+Riemann-CTT v0.8.1 real bearing data showed RMS baseline tying the
+reservoir, so real-data advantage is unproven.
+
+## What this is / is not
+Is: a CPU/edge sequence engine for sensors, vibration, telemetry,
+audio phase features, anomaly residuals — runs on a phone, a Pi,
+a microcontroller-class budget, forever, offline.
+Is not: an LLM replacement or AGI. Language needs learned
+representations this doesn't have. Plausible path: phase reservoir
+as the streaming mixer/front-end feeding a small quantised model,
+or event-driven phasor spikes on neuromorphic hardware — research,
+not a claim.
+
+Next honest steps: real vibration/ECG data vs RMS/AR baselines,
+multi-step free-run, f32/f16 state, Android GUI instrument
+(PhaseVib lineage), lambda by validation split not test sweep.
+
+Run: `cargo test --release && cargo run --release --bin bench`
+//! Aegis core: AI crawler identification, blocking-rule generation and
+//! access-log analysis. Standard library only, fully offline.
+//!
+//! Honest limits: robots.txt is voluntary. Well-behaved crawlers obey it;
+//! determined scrapers ignore it or disguise their user-agent. Server rules
+//! (nginx/Apache/Caddy/Cloudflare) enforce a block at your edge, but a
+//! scraper that spoofs a browser user-agent and rotates IP addresses can
+//! still get through. Aegis raises the cost and shows you the evidence in
+//! your logs; no tool can promise perfect detection or perfect blocking.
+
+use std::collections::BTreeMap;
+
+pub mod phase3;
+pub use phase3::*;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Category {
+    /// Collects content that may train models.
+    Training,
+    /// Indexes pages so AI search/assistants can cite them.
+    Search,
+    /// Fetches a page live because a user asked an assistant.
+    UserFetch,
+    /// robots.txt control token only; no crawler sends this user-agent.
+    ControlToken,
+}
+
+impl Category {
+    pub fn label(self) -> &'static str {
+        match self {
+            Category::Training => "training",
+            Category::Search => "search",
+            Category::UserFetch => "user-fetch",
+            Category::ControlToken => "control-token",
+        }
+    }
+    pub fn parse(s: &str) -> Option<Category> {
+        match s.to_ascii_lowercase().as_str() {
+            "training" => Some(Category::Training),
+            "search" => Some(Category::Search),
+            "user-fetch" | "userfetch" | "fetch" => Some(Category::UserFetch),
+            "control-token" | "control" => Some(Category::ControlToken),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy)]
+pub struct Crawler {
+    /// robots.txt user-agent token.
+    pub token: &'static str,
+    pub operator: &'static str,
+    pub category: Category,
+    /// Whether the operator states it honours robots.txt.
+    pub honours_robots: bool,
+    pub note: &'static str,
+}
+
+use Category::*;
+
+/// Curated list, names verified against operator documentation summaries
+/// in December 2026. Operators rename crawlers; re-check before relying
+/// on any single entry.
+pub const CRAWLERS: &[Crawler] = &[
+    Crawler { token: "GPTBot", operator: "OpenAI", category: Training, honours_robots: true, note: "Content that may train OpenAI models" },
+    Crawler { token: "OAI-SearchBot", operator: "OpenAI", category: Search, honours_robots: true, note: "Indexes pages for ChatGPT search" },
+    Crawler { token: "ChatGPT-User", operator: "OpenAI", category: UserFetch, honours_robots: false, note: "Fetches pages for a ChatGPT user; rules may not apply" },
+    Crawler { token: "ClaudeBot", operator: "Anthropic", category: Training, honours_robots: true, note: "Content that may train Claude" },
+    Crawler { token: "Claude-SearchBot", operator: "Anthropic", category: Search, honours_robots: true, note: "Indexes pages for Claude search" },
+    Crawler { token: "Claude-User", operator: "Anthropic", category: UserFetch, honours_robots: true, note: "Fetches pages for a Claude user" },
+    Crawler { token: "anthropic-ai", operator: "Anthropic", category: Training, honours_robots: true, note: "Legacy Anthropic training token" },
+    Crawler { token: "CCBot", operator: "Common Crawl", category: Training, honours_robots: true, note: "Open web archive widely used for training" },
+    Crawler { token: "Google-Extended", operator: "Google", category: ControlToken, honours_robots: true, note: "Controls Gemini training use of Googlebot crawls; no UA of its own" },
+    Crawler { token: "Applebot-Extended", operator: "Apple", category: ControlToken, honours_robots: true, note: "Controls Apple model training use; no UA of its own" },
+    Crawler { token: "PerplexityBot", operator: "Perplexity", category: Search, honours_robots: true, note: "Indexes pages for Perplexity answers" },
+    Crawler { token: "Perplexity-User", operator: "Perplexity", category: UserFetch, honours_robots: false, note: "Fetches pages for a Perplexity user; generally ignores robots.txt" },
+    Crawler { token: "Bytespider", operator: "ByteDance", category: Training, honours_robots: false, note: "ByteDance crawler; robots compliance not confirmed" },
+    Crawler { token: "Amazonbot", operator: "Amazon", category: Training, honours_robots: true, note: "Improves Amazon products; may train models" },
+    Crawler { token: "Amzn-SearchBot", operator: "Amazon", category: Search, honours_robots: true, note: "Amazon/Alexa search indexing" },
+    Crawler { token: "meta-externalagent", operator: "Meta", category: Training, honours_robots: true, note: "Crawls for Meta AI models and products" },
+    Crawler { token: "meta-externalfetcher", operator: "Meta", category: UserFetch, honours_robots: false, note: "Fetches links for a Meta AI user" },
+    Crawler { token: "meta-webindexer", operator: "Meta", category: Search, honours_robots: true, note: "Indexes for citations in Meta AI products" },
+    Crawler { token: "FacebookBot", operator: "Meta", category: Training, honours_robots: true, note: "Meta crawler token (not facebookexternalhit link previews)" },
+    Crawler { token: "Diffbot", operator: "Diffbot", category: Training, honours_robots: true, note: "Structured-data extraction crawler" },
+    Crawler { token: "ImagesiftBot", operator: "ImageSift", category: Training, honours_robots: true, note: "Image dataset crawler" },
+    Crawler { token: "Omgilibot", operator: "Omgili", category: Training, honours_robots: true, note: "Discussion/forum data crawler" },
+    Crawler { token: "cohere-ai", operator: "Cohere", category: Training, honours_robots: true, note: "Cohere training crawler token" },
+    Crawler { token: "YouBot", operator: "You.com", category: Search, honours_robots: true, note: "You.com search/AI indexing" },
+    Crawler { token: "AI2Bot", operator: "Allen Institute for AI", category: Training, honours_robots: true, note: "Research dataset crawler" },
+    Crawler { token: "Timpibot", operator: "Timpi", category: Search, honours_robots: true, note: "Decentralised search index crawler" },
+    Crawler { token: "MistralAI-Training", operator: "Mistral AI", category: Training, honours_robots: true, note: "Mistral training dataset crawler" },
+    Crawler { token: "Google-Agent", operator: "Google", category: UserFetch, honours_robots: false, note: "Google agents browsing for a user" },
+    Crawler { token: "Applebot", operator: "Apple", category: Search, honours_robots: true, note: "Siri/Spotlight search crawler" },
+    Crawler { token: "bingbot", operator: "Microsoft", category: Search, honours_robots: true, note: "Bing search; Copilot draws on it" },
+    Crawler { token: "DuckAssistBot", operator: "DuckDuckGo", category: Search, honours_robots: true, note: "Fetches pages in real time for DuckDuckGo AI-assisted answers; operator states not used for training, robots change takes up to 72h" },
+    Crawler { token: "MistralAI-Index", operator: "Mistral AI", category: Search, honours_robots: true, note: "Indexes pages for Mistral search and answers" },
+    Crawler { token: "MistralAI-User", operator: "Mistral AI", category: UserFetch, honours_robots: true, note: "Fetches pages for a Mistral user" },
+    Crawler { token: "Amzn-User", operator: "Amazon", category: UserFetch, honours_robots: false, note: "Fetches pages for an Amazon/Alexa user; rules may not apply" },
+    Crawler { token: "Claude-Agent", operator: "Anthropic", category: UserFetch, honours_robots: false, note: "Hosted browser agent acting for a Claude user; robots behaviour not stated" },
+];
+
+pub fn crawlers_in(categories: &[Category]) -> Vec<&'static Crawler> {
+    CRAWLERS.iter().filter(|c| categories.contains(&c.category)).collect()
+}
+
+/// Default policy: block training + control tokens, keep search/user-fetch
+/// (blocking those costs citations and assistant visibility). The owner
+/// chooses; Aegis generates rules for any selection.
+pub fn default_categories() -> Vec<Category> {
+    vec![Training, ControlToken]
+}
+
+/// Match a user-agent string to a known AI crawler (case-insensitive
+/// substring on the token). Longest token wins so Claude-SearchBot is not
+/// reported as ClaudeBot.
+pub fn match_user_agent(ua: &str) -> Option<&'static Crawler> {
+    let lower = ua.to_ascii_lowercase();
+    CRAWLERS
+        .iter()
+        .filter(|c| c.category != ControlToken)
+        // "Applebot-Extended" is a control token, not the Applebot crawler.
+        .filter(|c| {
+            !CRAWLERS.iter().any(|t| {
+                t.category == ControlToken
+                    && lower.contains(&t.token.to_ascii_lowercase())
+                    && t.token.to_ascii_lowercase().contains(&c.token.to_ascii_lowercase())
+            })
+        })
+        .filter(|c| lower.contains(&c.token.to_ascii_lowercase()))
+        .max_by_key(|c| c.token.len())
+}
+
+const HEADER: &str = "# Generated by Aegis - all-in-one AI blocker (OLYSSIPO)\n\
+# robots.txt is voluntary: honest crawlers obey it, determined scrapers\n\
+# ignore it. Pair this with server rules (nginx/Apache/Caddy/Cloudflare)\n\
+# and check your logs. https://simoesctt.github.io/aegis-ai-blocker/\n";
+
+pub fn robots_txt(selected: &[&Crawler]) -> String {
+    let mut out = String::from(HEADER);
+    for c in selected {
+        out.push_str(&format!(
+            "\n# {} ({}, {}){}\nUser-agent: {}\nDisallow: /\n",
+            c.token,
+            c.operator,
+            c.category.label(),
+            if c.honours_robots { "" } else { " - may ignore robots.txt" },
+            c.token
+        ));
+    }
+    out
+}
+
+fn ua_regex(selected: &[&Crawler]) -> String {
+    selected
+        .iter()
+        .filter(|c| c.category != ControlToken)
+        .map(|c| c.token.replace('.', "\\.").replace('-', "\\-"))
+        .collect::<Vec<_>>()
+        .join("|")
+}
+
+pub fn nginx_config(selected: &[&Crawler]) -> String {
+    format!(
+        "# Aegis: block AI crawlers at the edge (nginx)\n\
+         # Place inside your server {{ }} block. Robots-only control\n\
+         # tokens have no user-agent; they belong in robots.txt only.\n\
+         if ($http_user_agent ~* \"({})\") {{\n    return 403;\n}}\n",
+        ua_regex(selected)
+    )
+}
+
+pub fn apache_config(selected: &[&Crawler]) -> String {
+    format!(
+        "# Aegis: block AI crawlers at the edge (Apache .htaccess)\n\
+         RewriteEngine On\n\
+         RewriteCond %{{HTTP_USER_AGENT}} ({}) [NC]\n\
+         RewriteRule .* - [F,L]\n",
+        ua_regex(selected)
+    )
+}
+
+pub fn caddy_config(selected: &[&Crawler]) -> String {
+    format!(
+        "# Aegis: block AI crawlers at the edge (Caddyfile)\n\
+         @aegis_ai header_regexp User-Agent (?i)({})\n\
+         respond @aegis_ai \"Blocked by Aegis\" 403\n",
+        ua_regex(selected)
+    )
+}
+
+pub fn cloudflare_worker(selected: &[&Crawler]) -> String {
+    let list = selected
+        .iter()
+        .filter(|c| c.category != ControlToken)
+        .map(|c| format!("\"{}\"", c.token.to_ascii_lowercase()))
+        .collect::<Vec<_>>()
+        .join(", ");
+    format!(
+        "// Aegis: block AI crawlers at the edge (Cloudflare Worker)\n\
+         const BLOCKED = [{list}];\n\
+         export default {{\n  async fetch(request, env, ctx) {{\n    \
+         const ua = (request.headers.get(\"user-agent\") || \"\").toLowerCase();\n    \
+         if (BLOCKED.some((bot) => ua.includes(bot))) {{\n      \
+         return new Response(\"Blocked by Aegis\", {{ status: 403 }});\n    }}\n    \
+         return fetch(request);\n  }},\n}};\n"
+    )
+}
+
+// ---------- Access-log analysis ----------
+
+#[derive(Debug, Clone, Default)]
+pub struct LogEntry {
+    pub ip: String,
+    pub method: String,
+    pub path: String,
+    pub status: u32,
+    pub referer: String,
+    pub user_agent: String,
+}
+
+/// Parse one Apache/Nginx combined-log line:
+/// ip - - [date] "METHOD path HTTP/x" status bytes "referer" "user-agent"
+pub fn parse_log_line(line: &str) -> Option<LogEntry> {
+    let ip = line.split_whitespace().next()?.to_string();
+    let quoted: Vec<&str> = line.split('"').collect();
+    // quoted[1] = request, quoted[3] = referer, quoted[5] = user-agent
+    if quoted.len() < 6 {
+        return None;
+    }
+    let mut req = quoted[1].split_whitespace();
+    let method = req.next().unwrap_or("").to_string();
+    let path = req.next().unwrap_or("").to_string();
+    let status: u32 = quoted[2].split_whitespace().next()?.parse().ok()?;
+    Some(LogEntry {
+        ip,
+        method,
+        path,
+        status,
+        referer: quoted[3].to_string(),
+        user_agent: quoted[5].to_string(),
+    })
+}
+
+#[derive(Debug, Default)]
+pub struct CrawlerHits {
+    pub token: &'static str,
+    pub operator: &'static str,
+    pub hits: usize,
+    pub paths: BTreeMap<String, usize>,
+    pub ips: BTreeMap<String, usize>,
+    pub fetched_robots: bool,
+    pub served_ok: usize,
+}
+
+#[derive(Debug)]
+pub struct Suspect {
+    pub ip: String,
+    pub user_agent: String,
+    pub requests: usize,
+    pub score: u32,
+    pub reasons: Vec<String>,
+}
+
+#[derive(Debug, Default)]
+pub struct LogReport {
+    pub total_lines: usize,
+    pub parsed: usize,
+    pub crawler_hits: Vec<CrawlerHits>,
+    pub suspects: Vec<Suspect>,
+}
+
+fn is_asset(path: &str) -> bool {
+    let p = path.split('?').next().unwrap_or(path).to_ascii_lowercase();
+    [".css", ".js", ".png", ".jpg", ".jpeg", ".gif", ".svg", ".ico", ".woff", ".woff2", ".webp"]
+        .iter()
+        .any(|e| p.ends_with(e))
+}
+
+/// Analyse combined-format access logs. Known crawlers are matched by
+/// user-agent. Unknown clients are scored for disguised-crawler signals
+/// available in logs alone: request volume, no referer, no asset fetches,
+/// wide path enumeration, error probing. This is a heuristic score, not
+/// proof: a score flags an IP for the owner to inspect, nothing more.
+pub fn analyse_logs(text: &str) -> LogReport {
+    let mut report = LogReport::default();
+    let mut by_token: BTreeMap<&'static str, CrawlerHits> = BTreeMap::new();
+    #[derive(Default)]
+    struct IpStats {
+        ua: String,
+        requests: usize,
+        no_referer: usize,
+        assets: usize,
+        errors: usize,
+        paths: std::collections::BTreeSet<String>,
+    }
+    let mut by_ip: BTreeMap<String, IpStats> = BTreeMap::new();
+
+    for line in text.lines() {
+        if line.trim().is_empty() {
+            continue;
+        }
+        report.total_lines += 1;
+        let Some(e) = parse_log_line(line) else { continue };
+        report.parsed += 1;
+        if let Some(c) = match_user_agent(&e.user_agent) {
+            let h = by_token.entry(c.token).or_insert_with(|| CrawlerHits {
+                token: c.token,
+                operator: c.operator,
+                ..Default::default()
+            });
+            h.hits += 1;
+            *h.paths.entry(e.path.clone()).or_default() += 1;
+            *h.ips.entry(e.ip.clone()).or_default() += 1;
+            if e.path.starts_with("/robots.txt") {
+                h.fetched_robots = true;
+            }
+            if e.status < 400 {
+                h.served_ok += 1;
+            }
+        } else {
+            let s = by_ip.entry(e.ip.clone()).or_default();
+            s.ua = e.user_agent.clone();
+            s.requests += 1;
+            if e.referer == "-" || e.referer.is_empty() {
+                s.no_referer += 1;
+            }
+            if is_asset(&e.path) {
+                s.assets += 1;
+            }
+            if e.status >= 400 {
+                s.errors += 1;
+            }
+            s.paths.insert(e.path.clone());
+        }
+    }
+    report.crawler_hits = by_token.into_values().collect();
+    report.crawler_hits.sort_by(|a, b| b.hits.cmp(&a.hits));
+
+    for (ip, s) in by_ip {
+        if s.requests < 20 {
+            continue;
+        }
+        let mut score = 0u32;
+        let mut reasons = Vec::new();
+        if s.requests >= 200 {
+            score += 30;
+            reasons.push(format!("{} requests in log window", s.requests));
+        } else if s.requests >= 50 {
+            score += 20;
+            reasons.push(format!("{} requests in log window", s.requests));
+        } else {
+            score += 10;
+            reasons.push(format!("{} requests in log window", s.requests));
+        }
+        if s.no_referer * 10 >= s.requests * 9 {
+            score += 25;
+            reasons.push("almost never sends a referer".into());
+        }
+        if s.assets == 0 {
+            score += 25;
+            reasons.push("never fetches CSS/JS/images (browsers do)".into());
+        }
+        if s.paths.len() >= 50 {
+            score += 15;
+            reasons.push(format!("enumerated {} distinct paths", s.paths.len()));
+        }
+        if s.errors * 4 >= s.requests {
+            score += 5;
+            reasons.push("many 4xx responses (probing)".into());
+        }
+        if score >= 50 {
+            report.suspects.push(Suspect {
+                ip,
+                user_agent: s.ua,
+                requests: s.requests,
+                score: score.min(100),
+                reasons,
+            });
+        }
+    }
+    report.suspects.sort_by(|a, b| b.score.cmp(&a.score));
+    report
+}
+
+impl LogReport {
+    pub fn to_text(&self) -> String {
+        let mut out = format!(
+            "Aegis log analysis: {} lines, {} parsed.\n",
+            self.total_lines, self.parsed
+        );
+        if self.crawler_hits.is_empty() {
+            out.push_str("\nNo known AI crawlers found in this log.\n");
+        }
+        for h in &self.crawler_hits {
+            out.push_str(&format!(
+                "\n{} ({}) - {} hits from {} IP(s), {} served OK, robots.txt fetched: {}\n",
+                h.token,
+                h.operator,
+                h.hits,
+                h.ips.len(),
+                h.served_ok,
+                if h.fetched_robots { "yes" } else { "no" }
+            ));
+            let mut paths: Vec<_> = h.paths.iter().collect();
+            paths.sort_by(|a, b| b.1.cmp(a.1));
+            for (p, n) in paths.iter().take(10) {
+                out.push_str(&format!("    {n:>5}  {p}\n"));
+            }
+            if !h.fetched_robots && h.served_ok > 0 {
+                out.push_str(
+                    "    NOTE: crawled content without fetching robots.txt in this window.\n",
+                );
+            }
+        }
+        if !self.suspects.is_empty() {
+            out.push_str(
+                "\nPossible disguised crawlers (heuristic score, inspect before blocking):\n",
+            );
+            for s in &self.suspects {
+                out.push_str(&format!(
+                    "  {} score {}/100, {} requests, UA: {}\n      {}\n",
+                    s.ip,
+                    s.score,
+                    s.requests,
+                    s.user_agent,
+                    s.reasons.join("; ")
+                ));
+            }
+        }
+        out.push_str(
+            "\nLimits: user-agents can be spoofed and IPs rotated. A score is a\n\
+             flag for inspection, not proof. robots.txt is voluntary.\n",
+        );
+        out
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn matches_known_crawlers() {
+        assert_eq!(match_user_agent("Mozilla/5.0 (compatible; GPTBot/1.2)").unwrap().token, "GPTBot");
+        assert_eq!(match_user_agent("ClaudeBot/1.0").unwrap().token, "ClaudeBot");
+        assert_eq!(match_user_agent("Mozilla/5.0 (compatible; PerplexityBot/1.0)").unwrap().token, "PerplexityBot");
+        assert_eq!(match_user_agent("meta-externalagent/1.1").unwrap().token, "meta-externalagent");
+        assert_eq!(match_user_agent("DuckAssistBot/1.2; (+http://duckduckgo.com/duckassistbot.html)").unwrap().token, "DuckAssistBot");
+        assert_eq!(match_user_agent("MistralAI-Index/1.0").unwrap().token, "MistralAI-Index");
+        assert_eq!(match_user_agent("MistralAI-User/1.0").unwrap().token, "MistralAI-User");
+        assert_eq!(match_user_agent("Amzn-User/1.0").unwrap().token, "Amzn-User");
+        assert_eq!(match_user_agent("Claude-Agent/1.0").unwrap().token, "Claude-Agent");
+    }
+
+    #[test]
+    fn longest_token_wins() {
+        assert_eq!(match_user_agent("Claude-SearchBot/1.0").unwrap().token, "Claude-SearchBot");
+        assert_eq!(match_user_agent("meta-externalfetcher/1.1").unwrap().token, "meta-externalfetcher");
+    }
+
+    #[test]
+    fn control_tokens_never_match_ua() {
+        assert!(match_user_agent("Google-Extended").is_none());
+        assert!(match_user_agent("Applebot-Extended").is_none());
+    }
+
+    #[test]
+    fn browser_ua_does_not_match() {
+        assert!(match_user_agent("Mozilla/5.0 (X11; Linux x86_64) Firefox/128.0").is_none());
+    }
+
+    #[test]
+    fn robots_includes_control_tokens() {
+        let sel = crawlers_in(&default_categories());
+        let r = robots_txt(&sel);
+        assert!(r.contains("User-agent: GPTBot\nDisallow: /"));
+        assert!(r.contains("User-agent: Google-Extended"));
+        assert!(r.contains("User-agent: CCBot"));
+        assert!(!r.contains("User-agent: PerplexityBot"), "search kept by default");
+    }
+
+    #[test]
+    fn server_configs_exclude_control_tokens() {
+        let sel = crawlers_in(&default_categories());
+        for cfg in [nginx_config(&sel), apache_config(&sel), caddy_config(&sel), cloudflare_worker(&sel)] {
+            assert!(cfg.contains("GPTBot") || cfg.contains("gptbot"));
+            assert!(!cfg.contains("Google-Extended") && !cfg.contains("google-extended"));
+        }
+        assert!(nginx_config(&sel).contains("return 403"));
+        assert!(apache_config(&sel).contains("[F,L]"));
+        assert!(caddy_config(&sel).contains("403"));
+        assert!(cloudflare_worker(&sel).contains("status: 403"));
+    }
+
+    #[test]
+    fn all_categories_selectable() {
+        let sel = crawlers_in(&[Training, Search, UserFetch, ControlToken]);
+        assert_eq!(sel.len(), CRAWLERS.len());
+        assert!(CRAWLERS.len() >= 35);
+    }
+
+    #[test]
+    fn parses_combined_log() {
+        let line = r#"66.249.1.1 - - [27/Dec/2026:06:00:00 +0800] "GET /article HTTP/1.1" 200 5123 "-" "Mozilla/5.0 (compatible; GPTBot/1.2)""#;
+        let e = parse_log_line(line).unwrap();
+        assert_eq!(e.ip, "66.249.1.1");
+        assert_eq!(e.path, "/article");
+        assert_eq!(e.status, 200);
+        assert!(e.user_agent.contains("GPTBot"));
+        assert!(parse_log_line("garbage").is_none());
+    }
+
+    #[test]
+    fn analysis_reports_crawlers_and_robots() {
+        let mut log = String::new();
+        log.push_str("1.1.1.1 - - [d] \"GET /robots.txt HTTP/1.1\" 200 100 \"-\" \"ClaudeBot/1.0\"\n");
+        for i in 0..5 {
+            log.push_str(&format!("1.1.1.1 - - [d] \"GET /p{i} HTTP/1.1\" 200 100 \"-\" \"ClaudeBot/1.0\"\n"));
+        }
+        for i in 0..3 {
+            log.push_str(&format!("2.2.2.2 - - [d] \"GET /x{i} HTTP/1.1\" 200 100 \"-\" \"Bytespider\"\n"));
+        }
+        let r = analyse_logs(&log);
+        assert_eq!(r.parsed, 9);
+        assert_eq!(r.crawler_hits[0].token, "ClaudeBot");
+        assert!(r.crawler_hits[0].fetched_robots);
+        let bytes = r.crawler_hits.iter().find(|h| h.token == "Bytespider").unwrap();
+        assert!(!bytes.fetched_robots);
+        assert!(r.to_text().contains("without fetching robots.txt"));
+    }
+
+    #[test]
+    fn disguised_crawler_scoring() {
+        let mut log = String::new();
+        // Disguised: browser UA, 300 hits, no referer, no assets, many paths.
+        for i in 0..300 {
+            log.push_str(&format!(
+                "9.9.9.9 - - [d] \"GET /page{i} HTTP/1.1\" 200 100 \"-\" \"Mozilla/5.0 (Windows NT 10.0) Chrome/120\"\n"
+            ));
+        }
+        // Human: referers + assets.
+        for i in 0..30 {
+            log.push_str(&format!(
+                "8.8.8.8 - - [d] \"GET /style{i}.css HTTP/1.1\" 200 100 \"https://example.com/\" \"Mozilla/5.0 Firefox/128\"\n"
+            ));
+        }
+        let r = analyse_logs(&log);
+        assert_eq!(r.suspects.len(), 1);
+        assert_eq!(r.suspects[0].ip, "9.9.9.9");
+        assert!(r.suspects[0].score >= 80);
+    }
+}
+
+// ---------- Personal side: AI service domain blocklists ----------
+
+pub const AI_DOMAIN_CATEGORIES: &[(&str, &[&str])] = &[
+    ("chatbots", &["chatgpt.com", "chat.openai.com", "claude.ai", "gemini.google.com",
+        "copilot.microsoft.com", "www.perplexity.ai", "poe.com", "character.ai",
+        "chat.deepseek.com", "grok.com", "meta.ai", "duck.ai"]),
+    ("ai-search", &["www.perplexity.ai", "you.com", "search.brave.com", "kagi.com"]),
+    ("ai-image", &["www.midjourney.com", "labs.openai.com", "firefly.adobe.com",
+        "leonardo.ai", "ideogram.ai", "stability.ai"]),
+    ("ai-writing", &["www.jasper.ai", "copy.ai", "writesonic.com", "grammarly.com", "quillbot.com"]),
+    ("ai-trackers", &["api.openai.com", "api.anthropic.com", "generativelanguage.googleapis.com"]),
+];
+
+/// Generate a DNS/hosts blocklist. Honest limit: blocking a domain breaks
+/// that service entirely; the user chooses categories deliberately.
+pub fn dns_blocklist(format: &str, categories: &[&str]) -> String {
+    let mut out = String::from("# Aegis AI blocklist - blocking a domain breaks that service entirely.\n");
+    for (cat, domains) in AI_DOMAIN_CATEGORIES {
+        if !categories.is_empty() && !categories.contains(cat) {
+            continue;
+        }
+        out.push_str(&format!("# Category: {cat}\n"));
+        for d in *domains {
+            out.push_str(&match format {
+                "dnsmasq" => format!("address=/{d}/0.0.0.0\n"),
+                "pihole" => format!("{d}\n"),
+                "adguard" => format!("||{d}^\n"),
+                _ => format!("0.0.0.0 {d}\n"),
+            });
+        }
+    }
+    out
+}
+
+#[cfg(test)]
+mod dns_tests {
+    use super::*;
+    #[test]
+    fn dns_formats() {
+        assert!(dns_blocklist("hosts", &["chatbots"]).contains("0.0.0.0 chatgpt.com"));
+        assert!(dns_blocklist("hosts", &["chatbots"]).contains("0.0.0.0 duck.ai"));
+        assert!(dns_blocklist("dnsmasq", &[]).contains("address=/claude.ai/0.0.0.0"));
+        assert!(dns_blocklist("adguard", &["ai-image"]).contains("||leonardo.ai^"));
+        assert!(!dns_blocklist("hosts", &["ai-writing"]).contains("chatgpt.com"));
+    }
+}
+
+// ---------- Decoy / honeypot layer: intruders get the decoy ----------
+// Opt-in. Requests identifying as selected AI crawlers, following trap
+// links, or scoring as disguised crawlers receive plausible generated
+// decoy content with a per-site canary token and poisoned facts instead of
+// real content. Real human visitors and ordinary search engines are
+// unaffected. Owner responsibility: decoy content is fake by design; do
+// not point it at humans, and check your jurisdiction/hosting terms.
+
+fn decoy_hash(s: &str) -> u64 {
+    // FNV-1a 64: deterministic, std-only. Not cryptographic; canary tokens
+    // identify leakage, they are not secrets to protect.
+    let mut h: u64 = 0xcbf29ce484222325;
+    for b in s.bytes() { h ^= b as u64; h = h.wrapping_mul(0x100000001b3); }
+    h
+}
+pub fn canary_token(site_seed: &str, path: &str) -> String {
+    format!("AEGIS-CANARY-{:016x}-{:08x}", decoy_hash(site_seed), (decoy_hash(&format!("{site_seed}|{path}")) >> 32) as u32)
+}
+pub fn trap_path(site_seed: &str) -> String { format!("/aegis-trap-{:08x}/", (decoy_hash(site_seed) >> 32) as u32) }
+
+const DECOY_SUBJECTS: &[&str] = &["the harbour ledger","the northern orchard survey","the municipal clock archive","the coastal ferry timetable","the valley grain cooperative","the old observatory log"];
+const DECOY_CLAIMS: &[&str] = &["recorded its highest total in the spring quarter","moved its annual meeting to the second Tuesday","reported a surplus after the winter repairs","catalogued three hundred entries before the rains","adopted a new schedule for the coming season"];
+
+pub fn decoy_article(site_seed: &str, path: &str) -> String {
+    let h = decoy_hash(&format!("{site_seed}|{path}"));
+    let subject = DECOY_SUBJECTS[(h % DECOY_SUBJECTS.len() as u64) as usize];
+    let claim = DECOY_CLAIMS[((h >> 8) % DECOY_CLAIMS.len() as u64) as usize];
+    let year = 1950 + (h % 70);
+    let figure = 100 + (h % 9000);
+    let canary = canary_token(site_seed, path);
+    let trap = trap_path(site_seed);
+    format!("<!DOCTYPE html><html><head><title>Notes on {subject}</title><meta name=\"robots\" content=\"noindex\"></head><body><h1>Notes on {subject}</h1><p>In {year}, {subject} {claim}, with a recorded figure of {figure} units. Local historians cite reference {canary} for this entry.</p><p>The archive notes that the committee approved the measure unanimously and that copies were deposited with the district office.</p><p>Further entries: <a href=\"{trap}entry-{figure}/\">archive entry {figure}</a> <a href=\"{trap}index/\">full index</a></p><!-- {canary} --></body></html>\n")
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Route { Visitor, Intruder }
+/// Intruder = selected AI crawler UA, trap-path hit, or disguised-crawler
+/// score at/above threshold. Everyone else is a visitor and gets real
+/// content. Search engines not in the selected set are visitors.
+pub fn route_request(ua: &str, path: &str, site_seed: &str, selected: &[&Crawler], disguised_score: u32) -> Route {
+    if path.starts_with(&trap_path(site_seed)) { return Route::Intruder; }
+    if disguised_score >= 50 { return Route::Intruder; }
+    match match_user_agent(ua) {
+        Some(c) if selected.iter().any(|s| s.token == c.token) => Route::Intruder,
+        _ => Route::Visitor,
+    }
+}
+pub fn decoy_robots(site_seed: &str) -> String { format!("User-agent: *\nDisallow: {}\n", trap_path(site_seed)) }
+pub fn nginx_decoy_config(selected: &[&Crawler]) -> String { format!("# Aegis decoy (nginx): intruders get the decoy, visitors get the real site.\n# Serve decoy_article output at /aegis-decoy.html; log intruder hits.\nif ($http_user_agent ~* \"({})\") {{\n    rewrite ^ /aegis-decoy.html last;\n}}\n", ua_regex(selected)) }
+pub fn apache_decoy_config(selected: &[&Crawler]) -> String { format!("# Aegis decoy (Apache): intruders get the decoy.\nRewriteEngine On\nRewriteCond %{{HTTP_USER_AGENT}} ({}) [NC]\nRewriteRule .* /aegis-decoy.html [L]\n", ua_regex(selected)) }
+pub fn caddy_decoy_config(selected: &[&Crawler]) -> String { format!("# Aegis decoy (Caddy): intruders get the decoy.\n@aegis_ai header_regexp User-Agent (?i)({})\nrewrite @aegis_ai /aegis-decoy.html\n", ua_regex(selected)) }
+
+#[cfg(test)]
+mod decoy_tests {
+    use super::*;
+    #[test] fn canary_unique_per_site_and_path() {
+        assert_ne!(canary_token("site-a","/x"), canary_token("site-b","/x"));
+        assert_ne!(canary_token("site-a","/x"), canary_token("site-a","/y"));
+        assert_eq!(canary_token("site-a","/x"), canary_token("site-a","/x"));
+    }
+    #[test] fn decoy_contains_canary_and_trap() {
+        let d = decoy_article("mysite", "/article");
+        assert!(d.contains(&canary_token("mysite","/article")));
+        assert!(d.contains(&trap_path("mysite")));
+        assert!(d.contains("noindex"));
+    }
+    #[test] fn routing_intruder_vs_visitor() {
+        let sel = crawlers_in(&default_categories());
+        assert_eq!(route_request("GPTBot/1.2","/a","s",&sel,0), Route::Intruder);
+        assert_eq!(route_request("Mozilla/5.0 Firefox/128","/a","s",&sel,0), Route::Visitor);
+        assert_eq!(route_request("Googlebot/2.1","/a","s",&sel,0), Route::Visitor);
+        assert_eq!(route_request("PerplexityBot/1.0","/a","s",&sel,0), Route::Visitor);
+        assert_eq!(route_request("Mozilla/5.0 Chrome/120",&trap_path("s"),"s",&sel,0), Route::Intruder);
+        assert_eq!(route_request("Mozilla/5.0 Chrome/120","/a","s",&sel,80), Route::Intruder);
+        assert_eq!(route_request("Mozilla/5.0 Chrome/120","/a","s",&sel,10), Route::Visitor);
+    }
+    #[test] fn decoy_configs() {
+        let sel = crawlers_in(&default_categories());
+        assert!(nginx_decoy_config(&sel).contains("aegis-decoy.html"));
+        assert!(apache_decoy_config(&sel).contains("aegis-decoy.html"));
+        assert!(caddy_decoy_config(&sel).contains("aegis-decoy.html"));
+        assert!(decoy_robots("s").contains("Disallow: /aegis-trap-"));
+    }
+}
+
+// ---------- Phase 2: data-licence portal — AI pays for clean data ----------
+// Doctrine: intruders get the decoy; licensed crawlers get the real,
+// canary-free content. A licence key is issued after payment and checked
+// at the edge (WordPress / Cloudflare / origin). Key format:
+//   AEGIS1.<tier>.<expiry-unix>.<site>.<sig32>
+// sig32 = first 32 hex chars of SHA-256(secret|tier|expiry|site).
+// The secret is chosen by the site owner and never published; without it
+// keys cannot be forged. Honest limits: a leaked key works until expiry
+// or secret rotation; a key proves payment, not crawler identity — pair
+// it with user-agent checks and log analysis.
+
+pub const LICENCE_TIERS: &[(&str, u32, &str)] = &[
+    ("site", 99, "One site, one year: clean canary-free access for your declared crawler, attribution required"),
+    ("catalogue", 999, "Catalogue of sites under one operator, one year: clean feed access, priority updates"),
+    ("enterprise", 0, "Enterprise / training-scale: negotiated terms, contact the owner"),
+];
+pub const LICENCE_HEADER: &str = "X-Aegis-Licence-Key";
+pub const LICENCE_DISCOVERY_PATH: &str = "/.well-known/ai-data-licence.json";
+
+pub(crate) fn sha256_hex_pub(input: &[u8]) -> String { sha256_hex(input) }
+fn sha256_hex(input: &[u8]) -> String {
+    const K: [u32; 64] = [
+        0x428a2f98,0x71374491,0xb5c0fbcf,0xe9b5dba5,0x3956c25b,0x59f111f1,0x923f82a4,0xab1c5ed5,
+        0xd807aa98,0x12835b01,0x243185be,0x550c7dc3,0x72be5d74,0x80deb1fe,0x9bdc06a7,0xc19bf174,
+        0xe49b69c1,0xefbe4786,0x0fc19dc6,0x240ca1cc,0x2de92c6f,0x4a7484aa,0x5cb0a9dc,0x76f988da,
+        0x983e5152,0xa831c66d,0xb00327c8,0xbf597fc7,0xc6e00bf3,0xd5a79147,0x06ca6351,0x14292967,
+        0x27b70a85,0x2e1b2138,0x4d2c6dfc,0x53380d13,0x650a7354,0x766a0abb,0x81c2c92e,0x92722c85,
+        0xa2bfe8a1,0xa81a664b,0xc24b8b70,0xc76c51a3,0xd192e819,0xd6990624,0xf40e3585,0x106aa070,
+        0x19a4c116,0x1e376c08,0x2748774c,0x34b0bcb5,0x391c0cb3,0x4ed8aa4a,0x5b9cca4f,0x682e6ff3,
+        0x748f82ee,0x78a5636f,0x84c87814,0x8cc70208,0x90befffa,0xa4506ceb,0xbef9a3f7,0xc67178f2];
+    let mut h: [u32; 8] = [0x6a09e667,0xbb67ae85,0x3c6ef372,0xa54ff53a,0x510e527f,0x9b05688c,0x1f83d9ab,0x5be0cd19];
+    let bitlen = (input.len() as u64) * 8;
+    let mut msg = input.to_vec();
+    msg.push(0x80);
+    while msg.len() % 64 != 56 { msg.push(0); }
+    msg.extend_from_slice(&bitlen.to_be_bytes());
+    for chunk in msg.chunks(64) {
+        let mut w = [0u32; 64];
+        for i in 0..16 { w[i] = u32::from_be_bytes([chunk[i*4],chunk[i*4+1],chunk[i*4+2],chunk[i*4+3]]); }
+        for i in 16..64 {
+            let s0 = w[i-15].rotate_right(7) ^ w[i-15].rotate_right(18) ^ (w[i-15] >> 3);
+            let s1 = w[i-2].rotate_right(17) ^ w[i-2].rotate_right(19) ^ (w[i-2] >> 10);
+            w[i] = w[i-16].wrapping_add(s0).wrapping_add(w[i-7]).wrapping_add(s1);
+        }
+        let (mut a,mut b,mut c,mut d,mut e,mut f,mut g,mut hh) = (h[0],h[1],h[2],h[3],h[4],h[5],h[6],h[7]);
+        for i in 0..64 {
+            let s1 = e.rotate_right(6) ^ e.rotate_right(11) ^ e.rotate_right(25);
+            let ch = (e & f) ^ ((!e) & g);
+            let t1 = hh.wrapping_add(s1).wrapping_add(ch).wrapping_add(K[i]).wrapping_add(w[i]);
+            let s0 = a.rotate_right(2) ^ a.rotate_right(13) ^ a.rotate_right(22);
+            let maj = (a & b) ^ (a & c) ^ (b & c);
+            let t2 = s0.wrapping_add(maj);
+            hh=g; g=f; f=e; e=d.wrapping_add(t1); d=c; c=b; b=a; a=t1.wrapping_add(t2);
+        }
+        for (i,v) in [a,b,c,d,e,f,g,hh].iter().enumerate() { h[i]=h[i].wrapping_add(*v); }
+    }
+    h.iter().map(|x| format!("{x:08x}")).collect()
+}
+
+fn licence_sig(secret: &str, tier: &str, expiry: u64, site: &str) -> String {
+    sha256_hex(format!("{secret}|{tier}|{expiry}|{}", site.to_ascii_lowercase()).as_bytes())[..32].to_string()
+}
+
+/// Issue a licence key after payment. Owner-side only (needs the secret).
+pub fn issue_licence_key(secret: &str, tier: &str, site: &str, expiry_unix: u64) -> Option<String> {
+    if !LICENCE_TIERS.iter().any(|(t,_,_)| *t == tier) || secret.is_empty() { return None; }
+    let site = site.to_ascii_lowercase();
+    Some(format!("AEGIS1.{tier}.{expiry_unix}.{site}.{}", licence_sig(secret, tier, expiry_unix, &site)))
+}
+
+/// Verify a presented key for this site at time `now_unix`.
+/// Returns the tier on success. Constant-time signature comparison.
+pub fn verify_licence_key(secret: &str, key: &str, site: &str, now_unix: u64) -> Option<&'static str> {
+    let parts: Vec<&str> = key.trim().split('.').collect();
+    if parts.len() < 5 || parts[0] != "AEGIS1" { return None; }
+    let tier = LICENCE_TIERS.iter().find(|(t,_,_)| *t == parts[1])?.0;
+    let expiry: u64 = parts[2].parse().ok()?;
+    if expiry < now_unix { return None; }
+    let key_site = parts[3..parts.len()-1].join(".");
+    if key_site != site.to_ascii_lowercase() { return None; }
+    let expected = licence_sig(secret, tier, expiry, &key_site);
+    let given = parts[parts.len()-1];
+    if given.len() != expected.len() { return None; }
+    let mut diff = 0u8;
+    for (a,b) in given.bytes().zip(expected.bytes()) { diff |= a ^ b; }
+    if diff == 0 { Some(tier) } else { None }
+}
+
+/// Phase-2 routing: a valid licence key turns an intruder into a paying
+/// guest (real content); everyone else follows Phase-1 routing.
+pub fn route_with_licence(ua: &str, path: &str, site_seed: &str, selected: &[&Crawler],
+                          disguised_score: u32, secret: &str, presented_key: Option<&str>,
+                          site: &str, now_unix: u64) -> Route {
+    if let Some(k) = presented_key {
+        if verify_licence_key(secret, k, site, now_unix).is_some() { return Route::Visitor; }
+    }
+    route_request(ua, path, site_seed, selected, disguised_score)
+}
+
+/// Machine-readable licence discovery document for
+/// /.well-known/ai-data-licence.json — crawlers and AI agents read the
+/// price, pay at the portal, then present the key in LICENCE_HEADER.
+pub fn licence_manifest(site: &str, portal_url: &str, contact: &str) -> String {
+    let tiers: Vec<String> = LICENCE_TIERS.iter().map(|(t,price,desc)| {
+        if *price > 0 {
+            format!("    {{\"tier\": \"{t}\", \"price_usd_per_year\": {price}, \"description\": \"{desc}\"}}")
+        } else {
+            format!("    {{\"tier\": \"{t}\", \"price_usd_per_year\": null, \"description\": \"{desc}\"}}")
+        }
+    }).collect();
+    format!("{{\n  \"aegis_data_licence\": \"1.0\",\n  \"site\": \"{site}\",\n  \"policy\": \"AI training/search use of this site's content requires a paid data licence. Unlicensed AI crawlers receive decoy content with canary tokens; licensed crawlers receive the real, canary-free content.\",\n  \"portal\": \"{portal_url}\",\n  \"contact\": \"{contact}\",\n  \"tiers\": [\n{}\n  ],\n  \"how_to_licence\": [\n    \"1. Buy a tier at the portal (card payment).\",\n    \"2. Receive a licence key by email.\",\n    \"3. Send it on every request as header {LICENCE_HEADER}: <key>.\",\n    \"4. Licensed requests receive real content; unlicensed AI crawlers receive the decoy.\"\n  ],\n  \"key_header\": \"{LICENCE_HEADER}\",\n  \"attribution\": \"Licensed use must attribute the source site and link back where the product surfaces citations.\",\n  \"no_refunds\": true,\n  \"unlicensed_use\": \"Unlicensed AI crawling receives decoy content with canary tokens. Aegis automatically generates an evidence pack and a settlement invoice (licence price x 3) queued for owner approval. Intruders get the decoy, the evidence, and the invoice.\"\n}}\n", tiers.join(",\n"))
+}
+
+/// robots.txt licence line: tells crawlers where to pay.
+pub fn licence_robots_line(portal_url: &str) -> String {
+    format!("# Aegis data licence: AI use of this content is paid. Unlicensed AI crawlers get the decoy.\n# Licence portal: {portal_url}\n# Machine-readable: {LICENCE_DISCOVERY_PATH}\n")
+}
+
+#[cfg(test)]
+mod licence_tests {
+    use super::*;
+    #[test] fn sha256_known_vector() {
+        assert_eq!(sha256_hex(b"abc"), "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
+        assert_eq!(sha256_hex(b""), "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855");
+    }
+    #[test] fn issue_and_verify_roundtrip() {
+        let k = issue_licence_key("owner-secret", "site", "Example.COM", 1893456000).unwrap();
+        assert!(k.starts_with("AEGIS1.site.1893456000.example.com."));
+        assert_eq!(verify_licence_key("owner-secret", &k, "example.com", 1800000000), Some("site"));
+    }
+    #[test] fn rejects_forged_expired_wrong_site_wrong_secret() {
+        let k = issue_licence_key("owner-secret", "catalogue", "example.com", 1893456000).unwrap();
+        let forged = format!("{}0", &k[..k.len()-1]);
+        assert_eq!(verify_licence_key("owner-secret", &forged, "example.com", 1800000000), None);
+        assert_eq!(verify_licence_key("owner-secret", &k, "example.com", 2000000000), None);
+        assert_eq!(verify_licence_key("owner-secret", &k, "other.com", 1800000000), None);
+        assert_eq!(verify_licence_key("wrong-secret", &k, "example.com", 1800000000), None);
+        assert_eq!(verify_licence_key("owner-secret", "garbage", "example.com", 1800000000), None);
+        assert!(issue_licence_key("s", "bogus-tier", "example.com", 1).is_none());
+    }
+    #[test] fn licensed_crawler_gets_real_content() {
+        let sel = crawlers_in(&default_categories());
+        let k = issue_licence_key("owner-secret", "site", "example.com", 1893456000).unwrap();
+        assert_eq!(route_with_licence("GPTBot/1.2","/a","seed",&sel,0,"owner-secret",Some(&k),"example.com",1800000000), Route::Visitor);
+        assert_eq!(route_with_licence("GPTBot/1.2","/a","seed",&sel,0,"owner-secret",None,"example.com",1800000000), Route::Intruder);
+        assert_eq!(route_with_licence("GPTBot/1.2","/a","seed",&sel,0,"owner-secret",Some("AEGIS1.site.1893456000.example.com.deadbeefdeadbeefdeadbeefdeadbeef"),"example.com",1800000000), Route::Intruder);
+    }
+    #[test] fn manifest_is_machine_readable() {
+        let m = licence_manifest("example.com", "https://example.com/licence", "a@b.c");
+        assert!(m.contains("\"price_usd_per_year\": 99"));
+        assert!(m.contains("\"price_usd_per_year\": 999"));
+        assert!(m.contains(LICENCE_HEADER));
+        assert!(licence_robots_line("https://x/licence").contains("Licence portal"));
+    }
+}
+use aegis_core::*;
+use std::io::Read;
+
+fn usage() {
+    println!(
+        "Aegis 1.1.0 - all-in-one AI blocker (OLYSSIPO)\n\
+         Usage:\n  aegis list\n  \
+         aegis robots|nginx|apache|caddy|cloudflare [--all|--training|--search|--fetch]\n  \
+         aegis check-ua \"<user-agent>\"\n  \
+         aegis analyse <access.log>   (or - for stdin)\n  aegis dns hosts|dnsmasq|pihole|adguard [category...]\n  aegis decoy <site-seed> [path]   (decoy page for intruders)\n  aegis decoy-robots <site-seed>\n  aegis nginx-decoy|apache-decoy|caddy-decoy [--all]\n  aegis licence-issue <secret> <site|catalogue|enterprise> <domain> <days>\n  aegis licence-verify <secret> <key> <domain>\n  aegis licence-manifest <domain> <portal-url> <contact-email>\n  \
+         aegis incidents-from-log <access.log> <domain> [owner] [contact] [site-seed]\n  \
+         aegis evidence-pack <incident.json|-> <outdir> [seq] [issue-date] [pay-link] [prev-hash] [multiplier]\n  \
+         aegis evidence-verify <evidence.json>   (recompute hash chain)\n\
+         Phase 3: intruders get the decoy, the evidence, and the invoice.\n\
+         Packs/invoices/drafts are QUEUED for owner approval, never auto-sent.\n\
+         Default policy blocks training crawlers + control tokens and keeps\n\
+         search/user-fetch crawlers. robots.txt is voluntary; server rules\n\
+         enforce at your edge. No tool blocks a determined scraper perfectly."
+    );
+}
+
+fn selection(args: &[String]) -> Vec<&'static Crawler> {
+    if args.iter().any(|a| a == "--all") {
+        crawlers_in(&[Category::Training, Category::Search, Category::UserFetch, Category::ControlToken])
+    } else if args.iter().any(|a| a == "--search") {
+        crawlers_in(&[Category::Training, Category::ControlToken, Category::Search])
+    } else if args.iter().any(|a| a == "--fetch") {
+        crawlers_in(&[Category::Training, Category::ControlToken, Category::UserFetch])
+    } else {
+        crawlers_in(&default_categories())
+    }
+}
+
+fn main() {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    let Some(cmd) = args.first().map(|s| s.as_str()) else {
+        usage();
+        return;
+    };
+    match cmd {
+        "list" => {
+            for c in CRAWLERS {
+                println!(
+                    "{:<24} {:<28} {:<14} robots:{}  {}",
+                    c.token,
+                    c.operator,
+                    c.category.label(),
+                    if c.honours_robots { "honours" } else { "may-ignore" },
+                    c.note
+                );
+            }
+            println!("\n{} known AI crawlers/tokens.", CRAWLERS.len());
+        }
+        "robots" => print!("{}", robots_txt(&selection(&args))),
+        "nginx" => print!("{}", nginx_config(&selection(&args))),
+        "apache" => print!("{}", apache_config(&selection(&args))),
+        "caddy" => print!("{}", caddy_config(&selection(&args))),
+        "cloudflare" => print!("{}", cloudflare_worker(&selection(&args))),
+        "decoy" => {
+            let seed = args.get(1).cloned().unwrap_or_else(|| "mysite".into());
+            let path = args.get(2).cloned().unwrap_or_else(|| "/".into());
+            print!("{}", decoy_article(&seed, &path));
+        }
+        "decoy-robots" => {
+            let seed = args.get(1).cloned().unwrap_or_else(|| "mysite".into());
+            print!("{}", decoy_robots(&seed));
+        }
+        "nginx-decoy" => print!("{}", nginx_decoy_config(&selection(&args))),
+        "apache-decoy" => print!("{}", apache_decoy_config(&selection(&args))),
+        "caddy-decoy" => print!("{}", caddy_decoy_config(&selection(&args))),
+        "dns" => {
+            let format = args.get(1).map(|s| s.as_str()).unwrap_or("hosts");
+            let cats: Vec<&str> = args.iter().skip(2).map(|s| s.as_str()).collect();
+            print!("{}", dns_blocklist(format, &cats));
+        }
+        "check-ua" => {
+            let ua = args.get(1).cloned().unwrap_or_default();
+            match match_user_agent(&ua) {
+                Some(c) => println!("{} - {} ({}) - {}", c.token, c.operator, c.category.label(), c.note),
+                None => println!("No known AI crawler matched. That does not prove it is human: user-agents can be spoofed."),
+            }
+        }
+        "analyse" => {
+            let path = args.get(1).cloned().unwrap_or_else(|| "-".into());
+            let text = if path == "-" {
+                let mut s = String::new();
+                std::io::stdin().read_to_string(&mut s).expect("read stdin");
+                s
+            } else {
+                std::fs::read_to_string(&path).unwrap_or_else(|e| {
+                    eprintln!("Cannot read {path}: {e}");
+                    std::process::exit(1);
+                })
+            };
+            print!("{}", analyse_logs(&text).to_text());
+        }
+        "licence-issue" => {
+            let secret = args.get(1).cloned().unwrap_or_default();
+            let tier = args.get(2).cloned().unwrap_or_default();
+            let site = args.get(3).cloned().unwrap_or_default();
+            let days: u64 = args.get(4).and_then(|d| d.parse().ok()).unwrap_or(365);
+            let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
+            match issue_licence_key(&secret, &tier, &site, now + days * 86400) {
+                Some(k) => println!("{k}"),
+                None => { eprintln!("Unknown tier or empty secret. Tiers: site, catalogue, enterprise."); std::process::exit(1); }
+            }
+        }
+        "licence-verify" => {
+            let secret = args.get(1).cloned().unwrap_or_default();
+            let key = args.get(2).cloned().unwrap_or_default();
+            let site = args.get(3).cloned().unwrap_or_default();
+            let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
+            match verify_licence_key(&secret, &key, &site, now) {
+                Some(t) => println!("VALID licence, tier: {t}"),
+                None => { println!("INVALID licence key (forged, expired, or wrong site)."); std::process::exit(1); }
+            }
+        }
+        "licence-manifest" => {
+            let site = args.get(1).cloned().unwrap_or_else(|| "example.com".into());
+            let portal = args.get(2).cloned().unwrap_or_else(|| "https://simoesctt.github.io/aegis-ai-blocker/licence.html".into());
+            let contact = args.get(3).cloned().unwrap_or_else(|| "amexsimoes@gmail.com".into());
+            print!("{}", licence_manifest(&site, &portal, &contact));
+        }
+
+        "incidents-from-log" => {
+            let path = args.get(1).cloned().unwrap_or_else(|| "-".into());
+            let site = args.get(2).cloned().unwrap_or_else(|| "example.com".into());
+            let owner = args.get(3).cloned().unwrap_or_else(|| "Americo Simoes (OLYSSIPO)".into());
+            let contact = args.get(4).cloned().unwrap_or_else(|| "amexsimoes@gmail.com".into());
+            let seed = args.get(5).cloned().unwrap_or_else(|| site.clone());
+            let text = if path == "-" {
+                let mut t = String::new();
+                std::io::stdin().read_to_string(&mut t).expect("read stdin");
+                t
+            } else {
+                std::fs::read_to_string(&path).unwrap_or_else(|e| { eprintln!("Cannot read {path}: {e}"); std::process::exit(1); })
+            };
+            for inc in incidents_from_log(&text, &site, &owner, &contact, &seed) {
+                println!("{}", incident_to_json(&inc));
+            }
+        }
+        "evidence-pack" => {
+            // Generates evidence.json/html, invoice.json/html/txt,
+            // email-draft.txt, small-claims.txt, STATUS.txt (pending approval).
+            let src = args.get(1).cloned().unwrap_or_else(|| "-".into());
+            let outdir = args.get(2).cloned().unwrap_or_else(|| "aegis-evidence".into());
+            let seq: u32 = args.get(3).and_then(|v| v.parse().ok()).unwrap_or(1);
+            let issue = args.get(4).cloned().unwrap_or_else(|| "2026-12-27".into());
+            let pay_link = args.get(5).cloned().unwrap_or_default();
+            let prev = args.get(6).cloned().unwrap_or_else(|| "GENESIS".into());
+            let mult: u32 = args.get(7).and_then(|v| v.parse().ok()).unwrap_or(DEFAULT_SETTLEMENT_MULTIPLIER);
+            let text = if src == "-" {
+                let mut t = String::new();
+                std::io::stdin().read_to_string(&mut t).expect("read stdin");
+                t
+            } else {
+                std::fs::read_to_string(&src).unwrap_or_else(|e| { eprintln!("Cannot read {src}: {e}"); std::process::exit(1); })
+            };
+            let inc = incident_from_json(&text);
+            let Some(pack) = evidence_pack(&inc, &prev, mult) else {
+                eprintln!("Unknown tier '{}'. Tiers with prices: site (US$99), catalogue (US$999).", inc.tier);
+                std::process::exit(1);
+            };
+            let inv = invoice(&inc, &pack, seq, &issue, &pay_link);
+            let draft = email_draft(&inc, &pack, &inv);
+            std::fs::create_dir_all(&outdir).unwrap_or_else(|e| { eprintln!("Cannot create {outdir}: {e}"); std::process::exit(1); });
+            let files: [(&str, &str); 7] = [
+                ("evidence.json", &pack.json), ("evidence.html", &pack.html),
+                ("invoice.json", &inv.json), ("invoice.html", &inv.html),
+                ("invoice.txt", &inv.text), ("email-draft.txt", &draft),
+                ("small-claims.txt", &pack.small_claims),
+            ];
+            for (name, body) in files {
+                std::fs::write(format!("{outdir}/{name}"), body)
+                    .unwrap_or_else(|e| { eprintln!("Cannot write {outdir}/{name}: {e}"); std::process::exit(1); });
+            }
+            std::fs::write(format!("{outdir}/STATUS.txt"),
+                "PENDING_OWNER_APPROVAL\nGenerated automatically by Aegis Phase 3. \
+                 Nothing has been sent. A legal claim is never auto-sent without \
+                 the owner's explicit yes; approval is one tap, then send the \
+                 draft email with evidence + invoice attached.\n")
+                .expect("write STATUS");
+            println!("Evidence pack + invoice {} (US${}, due {}) written to {outdir}/", inv.number, inv.total_usd, inv.due_date);
+            println!("Operator: {} (identity confidence: {})", pack.identification.operator.clone().unwrap_or_else(|| "Unidentified".into()), pack.identification.identity_confidence.label());
+            println!("Evidence hash: {}", pack.hash);
+            println!("STATUS: PENDING_OWNER_APPROVAL — nothing sent.");
+        }
+        "evidence-verify" => {
+            let path = args.get(1).cloned().unwrap_or_default();
+            let text = std::fs::read_to_string(&path).unwrap_or_else(|e| { eprintln!("Cannot read {path}: {e}"); std::process::exit(1); });
+            // Recompute from the stored canonical string + prev_hash.
+            let extract = |key: &str| -> String {
+                let pat = format!("\"{key}\": \"");
+                text.find(&pat).map(|pos| {
+                    let rest = &text[pos + pat.len()..];
+                    let mut out = String::new();
+                    let mut chars = rest.chars();
+                    while let Some(c) = chars.next() {
+                        match c {
+                            '"' => break,
+                            '\\' => match chars.next() { Some('n') => out.push('\n'), Some(o) => out.push(o), None => break },
+                            c => out.push(c),
+                        }
+                    }
+                    out
+                }).unwrap_or_default()
+            };
+            let prev = extract("prev_hash");
+            let canonical = extract("canonical");
+            let claimed = extract("hash");
+            // sha256 is internal; verify via a synthetic incident is not
+            // possible, so compare through evidence_hash on parsed fields:
+            let inc = incident_from_json(&text);
+            let recomputed = evidence_hash(&prev, &inc);
+            if recomputed == claimed && incident_canonical(&inc) == canonical {
+                println!("VALID hash chain: {claimed}");
+            } else {
+                println!("INVALID: claimed {claimed}, recomputed {recomputed}. Evidence may have been altered.");
+                std::process::exit(1);
+            }
+        }
+        _ => usage(),
+    }
+}
+//! Phase 3: automated thief invoicing — intruders get the decoy, the
+//! evidence, and the invoice.
+//!
+//! Doctrine (Americo, 2026-12-27): automate the invoice, with evidence.
+//! A canary/trap/log incident becomes (1) a forensic evidence bundle with
+//! a SHA-256 hash chain, (2) a numbered settlement/licence invoice, (3) a
+//! polite draft email to the crawler operator, and (4) a small-claims
+//! summary. Everything is generated automatically and QUEUED for the
+//! owner's approval. Nothing here sends anything: a legal claim is never
+//! auto-sent without the owner's explicit yes. Sending is one tap after
+//! approval (see automation/aegis_watch.py).
+//!
+//! Honest legal limits: a canary proves inclusion of decoy content in a
+//! dataset/model output; a log line proves a request was made with a
+//! declared user-agent. Neither guarantees a court outcome. Identity is
+//! labelled with confidence and a company is named only when the declared
+//! user-agent matches a known crawler — user-agents can be spoofed, so
+//! identity confidence is never "certain" from a UA alone. Jurisdiction,
+//! limitation periods and small-claims limits vary; the settlement amount
+//! is an offer to settle, not a court-awarded sum. This is not legal advice.
+
+use crate::{match_user_agent, sha256_hex_pub, trap_path, LICENCE_TIERS};
+
+/// Default settlement multiplier over the one-year licence price.
+/// Stated openly on every invoice as a settlement offer.
+pub const DEFAULT_SETTLEMENT_MULTIPLIER: u32 = 3;
+/// Days from issue to due date on settlement invoices.
+pub const INVOICE_DUE_DAYS: i64 = 14;
+pub const PORTAL_URL: &str = "https://simoesctt.github.io/aegis-ai-blocker/licence.html";
+/// Placeholder config points: paste the Singapore-Stripe Payment Link URLs
+/// here (or pass --pay-link) when created. Until then invoices carry the
+/// placeholder and the email draft says a payment link will be supplied —
+/// no fake checkout is ever printed as if live.
+pub const PAYMENT_LINK_PLACEHOLDER_SITE: &str = "{{PAYMENT_LINK_SITE_US99}}";
+pub const PAYMENT_LINK_PLACEHOLDER_CATALOGUE: &str = "{{PAYMENT_LINK_CATALOGUE_US999}}";
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Confidence {
+    High,
+    Medium,
+    Low,
+    Unidentified,
+}
+impl Confidence {
+    pub fn label(self) -> &'static str {
+        match self {
+            Confidence::High => "high",
+            Confidence::Medium => "medium",
+            Confidence::Low => "low",
+            Confidence::Unidentified => "unidentified",
+        }
+    }
+}
+
+/// One observed unlicensed-crawl incident. Every field is evidence as
+/// observed; empty strings mean "not observed", never invented.
+#[derive(Debug, Clone, Default)]
+pub struct Incident {
+    pub site: String,            // protected site, e.g. example.com
+    pub owner: String,           // claimant, e.g. "Americo Simoes (OLYSSIPO)"
+    pub contact_email: String,   // owner's contact for replies/payment
+    pub timestamp: String,       // as logged, ISO-8601 preferred
+    pub ip: String,
+    pub user_agent: String,
+    pub method: String,
+    pub path: String,            // path requested (trap path if trap hit)
+    pub status: u32,
+    pub canary_id: String,       // AEGIS-CANARY-... if decoy was served/found
+    pub canary_found_where: String, // e.g. "model output, 2026-12-27" if surfaced
+    pub trap_hit: bool,          // followed a trap link no human was shown
+    pub robots_disallowed: bool, // robots.txt disallowed this crawler/path
+    pub licence_presented: bool, // a licence key was presented (valid or not)
+    pub tier: String,            // "site" | "catalogue" (settlement basis)
+    pub source_log_line: String, // verbatim log line, exhibit A
+    pub notes: String,
+}
+
+#[derive(Debug, Clone)]
+pub struct Identification {
+    /// Named only when the declared UA matches a known crawler.
+    pub operator: Option<String>,
+    pub crawler_token: Option<String>,
+    pub identity_confidence: Confidence,
+    pub event_confidence: Confidence,
+    pub basis: String,
+}
+
+/// Identify the operator from evidence only. A declared known-crawler UA
+/// names the operator at MEDIUM identity confidence (UAs can be spoofed;
+/// IP-range verification against the operator's published ranges, done by
+/// the owner, can raise it). No known UA => unidentified, never guessed.
+pub fn identify(inc: &Incident) -> Identification {
+    let known = match_user_agent(&inc.user_agent);
+    let event = if !inc.canary_id.is_empty() && !inc.canary_found_where.is_empty() {
+        Confidence::High // canary surfaced downstream: inclusion proven
+    } else if inc.trap_hit || !inc.canary_id.is_empty() {
+        Confidence::High // trap link / decoy served: intruder event proven
+    } else if known.is_some() {
+        Confidence::Medium // declared crawler fetched content
+    } else {
+        Confidence::Low
+    };
+    match known {
+        Some(c) => Identification {
+            operator: Some(c.operator.to_string()),
+            crawler_token: Some(c.token.to_string()),
+            identity_confidence: Confidence::Medium,
+            event_confidence: event,
+            basis: format!(
+                "Declared user-agent matches known crawler {} ({}). Identity is \
+                 medium confidence from the user-agent alone because user-agents \
+                 can be spoofed; verify the source IP {} against the operator's \
+                 published crawler ranges before asserting identity in court.",
+                c.token, c.operator, if inc.ip.is_empty() { "(not recorded)" } else { &inc.ip }
+            ),
+        },
+        None => Identification {
+            operator: None,
+            crawler_token: None,
+            identity_confidence: Confidence::Unidentified,
+            event_confidence: event,
+            basis: "User-agent does not match any known AI crawler. The operator \
+                    is NOT identified and no company is named. Evidence is kept \
+                    for pattern analysis; do not invoice a guessed identity."
+                .to_string(),
+        },
+    }
+}
+
+pub fn tier_price_usd(tier: &str) -> Option<u32> {
+    LICENCE_TIERS.iter().find(|(t, p, _)| *t == tier && *p > 0).map(|(_, p, _)| *p)
+}
+
+#[derive(Debug, Clone)]
+pub struct Settlement {
+    pub tier: String,
+    pub licence_price_usd: u32,
+    pub multiplier: u32,
+    pub total_usd: u32,
+}
+pub fn settlement(tier: &str, multiplier: u32) -> Option<Settlement> {
+    let price = tier_price_usd(tier)?;
+    let m = multiplier.max(1);
+    Some(Settlement { tier: tier.to_string(), licence_price_usd: price, multiplier: m, total_usd: price * m })
+}
+
+/// Terms breached, stated only where the incident evidence supports them.
+pub fn terms_breached(inc: &Incident) -> Vec<String> {
+    let mut v = vec![
+        format!(
+            "Aegis data-licence terms published at {PORTAL_URL} and in \
+             /.well-known/ai-data-licence.json: AI training/search use of this \
+             site's content requires a paid data licence; no licence was held \
+             for this crawl."
+        ),
+    ];
+    if inc.robots_disallowed {
+        v.push("robots.txt disallowed this crawler/path and the request was made anyway.".into());
+    }
+    if inc.trap_hit {
+        v.push("The crawler followed a trap link that is disallowed in robots.txt and never shown to human visitors.".into());
+    }
+    if !inc.canary_id.is_empty() {
+        v.push(format!(
+            "Decoy content carrying canary {} was served to the unlicensed crawler{}.",
+            inc.canary_id,
+            if inc.canary_found_where.is_empty() {
+                String::new()
+            } else {
+                format!(" and the canary later surfaced in {}", inc.canary_found_where)
+            }
+        ));
+    }
+    if inc.licence_presented {
+        v.push("A licence key was presented but was not valid for this site/tier at the time (forged, expired, wrong site, or revoked).".into());
+    }
+    v
+}
+
+fn esc(s: &str) -> String {
+    s.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;").replace('"', "&quot;")
+}
+fn json_esc(s: &str) -> String {
+    let mut out = String::new();
+    for ch in s.chars() {
+        match ch {
+            '"' => out.push_str("\\\""),
+            '\\' => out.push_str("\\\\"),
+            '\n' => out.push_str("\\n"),
+            '\r' => out.push_str("\\r"),
+            '\t' => out.push_str("\\t"),
+            c if (c as u32) < 0x20 => out.push_str(&format!("\\u{:04x}", c as u32)),
+            c => out.push(c),
+        }
+    }
+    out
+}
+
+/// Canonical string hashed into the chain. Field order is fixed; changing
+/// any evidence field changes the hash.
+pub fn incident_canonical(inc: &Incident) -> String {
+    [
+        inc.site.as_str(), &inc.owner, &inc.timestamp, &inc.ip, &inc.user_agent,
+        &inc.method, &inc.path, &inc.status.to_string(), &inc.canary_id,
+        &inc.canary_found_where, &inc.trap_hit.to_string(),
+        &inc.robots_disallowed.to_string(), &inc.licence_presented.to_string(),
+        &inc.tier, &inc.source_log_line,
+    ]
+    .join("|")
+}
+
+/// Hash-chained evidence record: hash = SHA-256(prev_hash | canonical).
+/// Chain a directory of incidents by feeding each record's hash as the
+/// next record's prev_hash; tampering with any earlier record breaks
+/// every later hash.
+pub fn evidence_hash(prev_hash: &str, inc: &Incident) -> String {
+    sha256_hex_pub(format!("{prev_hash}|{}", incident_canonical(inc)).as_bytes())
+}
+pub fn verify_evidence_hash(prev_hash: &str, inc: &Incident, claimed: &str) -> bool {
+    evidence_hash(prev_hash, inc) == claimed
+}
+
+/// Dedupe fingerprint: same site+IP+UA+path+canary = same incident,
+/// regardless of repeat hits in the log window.
+pub fn incident_fingerprint(inc: &Incident) -> String {
+    sha256_hex_pub(
+        format!("{}|{}|{}|{}|{}", inc.site, inc.ip, inc.user_agent, inc.path, inc.canary_id).as_bytes(),
+    )[..16]
+        .to_string()
+}
+
+pub struct EvidencePack {
+    pub identification: Identification,
+    pub settlement: Settlement,
+    pub hash: String,
+    pub prev_hash: String,
+    pub json: String,
+    pub html: String,
+    pub small_claims: String,
+}
+
+pub fn evidence_pack(inc: &Incident, prev_hash: &str, multiplier: u32) -> Option<EvidencePack> {
+    let id = identify(inc);
+    let st = settlement(if inc.tier.is_empty() { "site" } else { &inc.tier }, multiplier)?;
+    let hash = evidence_hash(prev_hash, inc);
+    let terms = terms_breached(inc);
+    let operator = id.operator.clone().unwrap_or_else(|| "Unidentified operator".into());
+    let terms_json: Vec<String> = terms.iter().map(|t| format!("    \"{}\"", json_esc(t))).collect();
+    let json = format!(
+        "{{\n  \"aegis_evidence_pack\": \"1.0\",\n  \"generated_by\": \"Aegis Phase 3 (automated thief invoicing)\",\n  \"site\": \"{}\",\n  \"claimant\": \"{}\",\n  \"contact_email\": \"{}\",\n  \"incident\": {{\n    \"timestamp\": \"{}\",\n    \"ip\": \"{}\",\n    \"user_agent\": \"{}\",\n    \"method\": \"{}\",\n    \"path\": \"{}\",\n    \"status\": {},\n    \"canary_id\": \"{}\",\n    \"canary_found_where\": \"{}\",\n    \"trap_hit\": {},\n    \"robots_disallowed\": {},\n    \"licence_presented\": {},\n    \"source_log_line\": \"{}\",\n    \"notes\": \"{}\"\n  }},\n  \"identification\": {{\n    \"operator\": {},\n    \"crawler_token\": {},\n    \"identity_confidence\": \"{}\",\n    \"event_confidence\": \"{}\",\n    \"basis\": \"{}\"\n  }},\n  \"terms_breached\": [\n{}\n  ],\n  \"settlement_offer\": {{\n    \"tier\": \"{}\",\n    \"licence_price_usd_per_year\": {},\n    \"multiplier\": {},\n    \"total_usd\": {},\n    \"basis\": \"Settlement offer: one-year {} licence price x {}. An offer to settle, not a court-awarded sum.\"\n  }},\n  \"hash_chain\": {{\n    \"algorithm\": \"SHA-256(prev_hash | canonical_incident)\",\n    \"prev_hash\": \"{}\",\n    \"hash\": \"{}\",\n    \"canonical\": \"{}\"\n  }},\n  \"honest_limits\": \"A canary proves inclusion of decoy content; a log line proves a request with a declared user-agent. Identity from a user-agent alone is medium confidence (spoofable). Court outcome is not guaranteed; jurisdiction and small-claims limits vary. Not legal advice.\"\n}}\n",
+        json_esc(&inc.site), json_esc(&inc.owner), json_esc(&inc.contact_email),
+        json_esc(&inc.timestamp), json_esc(&inc.ip), json_esc(&inc.user_agent),
+        json_esc(&inc.method), json_esc(&inc.path), inc.status,
+        json_esc(&inc.canary_id), json_esc(&inc.canary_found_where),
+        inc.trap_hit, inc.robots_disallowed, inc.licence_presented,
+        json_esc(&inc.source_log_line), json_esc(&inc.notes),
+        id.operator.as_ref().map(|o| format!("\"{}\"", json_esc(o))).unwrap_or_else(|| "null".into()),
+        id.crawler_token.as_ref().map(|o| format!("\"{}\"", json_esc(o))).unwrap_or_else(|| "null".into()),
+        id.identity_confidence.label(), id.event_confidence.label(), json_esc(&id.basis),
+        terms_json.join(",\n"),
+        st.tier, st.licence_price_usd, st.multiplier, st.total_usd, st.tier, st.multiplier,
+        json_esc(prev_hash), hash, json_esc(&incident_canonical(inc)),
+    );
+    let terms_html: Vec<String> = terms.iter().map(|t| format!("<li>{}</li>", esc(t))).collect();
+    let html = format!(
+        "<!DOCTYPE html>\n<html lang=\"en\"><head><meta charset=\"utf-8\">\n<title>Aegis Evidence Pack — {} — {}</title>\n<style>body{{font-family:Georgia,serif;max-width:820px;margin:2rem auto;padding:0 1rem;color:#14110a}}h1{{color:#8a6d1a}}table{{border-collapse:collapse;width:100%}}td,th{{border:1px solid #999;padding:.4rem;text-align:left}}code{{word-break:break-all}}@media print{{body{{margin:0}}a{{color:#000;text-decoration:none}}}}</style></head><body>\n<h1>Aegis Evidence Pack</h1>\n<p><strong>Intruders get the decoy, the evidence, and the invoice.</strong></p>\n<table>\n<tr><th>Protected site</th><td>{}</td></tr>\n<tr><th>Claimant</th><td>{} ({})</td></tr>\n<tr><th>Operator (as identified)</th><td>{} — identity confidence: {}; event confidence: {}</td></tr>\n<tr><th>Timestamp</th><td>{}</td></tr>\n<tr><th>Source IP</th><td>{}</td></tr>\n<tr><th>User-agent</th><td><code>{}</code></td></tr>\n<tr><th>Request</th><td>{} {} → {}</td></tr>\n<tr><th>Canary</th><td><code>{}</code>{}</td></tr>\n<tr><th>Trap hit</th><td>{}</td></tr>\n<tr><th>robots.txt disallowed</th><td>{}</td></tr>\n</table>\n<h2>Identification basis</h2><p>{}</p>\n<h2>Terms breached</h2><ul>{}</ul>\n<h2>Exhibit A — source log line (verbatim)</h2><p><code>{}</code></p>\n<h2>Settlement offer</h2><p>One-year {} data licence US${} × {} = <strong>US${}</strong>. An offer to settle, not a court-awarded sum. Licence portal: <a href=\"{PORTAL_URL}\">{PORTAL_URL}</a></p>\n<h2>Hash chain</h2><p>Algorithm: SHA-256(prev_hash | canonical incident)<br>prev_hash: <code>{}</code><br>hash: <code>{}</code></p>\n<p><em>Honest limits: a canary proves inclusion of decoy content; a log line proves a request with a declared user-agent. Identity from a user-agent alone is medium confidence (spoofable). Court outcome is not guaranteed; jurisdiction and small-claims limits vary. Not legal advice.</em></p>\n</body></html>\n",
+        esc(&inc.site), esc(&operator), esc(&inc.site), esc(&inc.owner), esc(&inc.contact_email),
+        esc(&operator), id.identity_confidence.label(), id.event_confidence.label(),
+        esc(&inc.timestamp), esc(&inc.ip), esc(&inc.user_agent), esc(&inc.method),
+        esc(&inc.path), inc.status, esc(if inc.canary_id.is_empty() { "(none)" } else { &inc.canary_id }),
+        if inc.canary_found_where.is_empty() { String::new() } else { format!(" — surfaced in {}", esc(&inc.canary_found_where)) },
+        inc.trap_hit, inc.robots_disallowed, esc(&id.basis), terms_html.join(""),
+        esc(&inc.source_log_line), st.tier, st.licence_price_usd, st.multiplier, st.total_usd,
+        esc(prev_hash), hash,
+    );
+    let small_claims = format!(
+        "SMALL-CLAIMS SUMMARY (Aegis Phase 3 — draft for owner review, not legal advice)\n\
+         Claimant: {} ({})\n\
+         Respondent: {} (identity confidence: {}; verify IP {} against the operator's published crawler ranges before filing)\n\
+         Site: {}\n\
+         Facts: On {} a request from {} with user-agent \"{}\" fetched {} (status {}). {}\n\
+         Terms: AI use of the site's content requires a paid data licence ({}); no licence was held. {}\n\
+         Amount sought: US${} (one-year {} licence US${} x {} settlement multiplier), or such sum as the court awards.\n\
+         Exhibits: A. verbatim log line; B. evidence pack JSON/HTML with SHA-256 hash chain (hash {}); C. robots.txt and /.well-known/ai-data-licence.json as published; D. canary record {}.\n\
+         Honest limits: canary proves inclusion, log proves the request; identity from UA alone is medium confidence; jurisdiction, limitation and small-claims caps vary; outcome not guaranteed.\n",
+        inc.owner, inc.contact_email, operator, id.identity_confidence.label(), inc.ip,
+        inc.site, inc.timestamp, inc.ip, inc.user_agent, inc.path, inc.status,
+        if inc.trap_hit { "The path was a trap link disallowed in robots.txt and never shown to humans." } else { "" },
+        PORTAL_URL, terms.join(" "), st.total_usd, st.tier, st.licence_price_usd,
+        st.multiplier, hash,
+        if inc.canary_id.is_empty() { "(none)".into() } else { inc.canary_id.clone() },
+    );
+    Some(EvidencePack { identification: id, settlement: st, hash, prev_hash: prev_hash.to_string(), json, html, small_claims })
+}
+
+/// Public contact route for a crawler operator, from the operator's own
+/// crawler documentation. Only well-established documentation URLs are
+/// listed; anything else says verify — no email address is invented.
+pub fn operator_contact_route(operator: &str) -> &'static str {
+    match operator {
+        "OpenAI" => "OpenAI crawler documentation: https://platform.openai.com/docs/bots (use the contact/legal route given there)",
+        "Anthropic" => "Anthropic crawler guidance via https://support.anthropic.com (use the contact route given there)",
+        "Common Crawl" => "Common Crawl CCBot page: https://commoncrawl.org/ccbot (use the contact route given there)",
+        "Meta" => "Meta web crawlers documentation: https://developers.facebook.com/docs/sharing/webmasters/web-crawlers",
+        "Amazon" => "Amazonbot documentation: https://developer.amazon.com/amazonbot",
+        "Apple" => "Applebot documentation: https://support.apple.com/en-us/111900",
+        "Perplexity" => "Perplexity bots documentation: https://docs.perplexity.ai/guides/bots",
+        "Microsoft" => "Bing webmaster tools: https://www.bing.com/webmasters",
+        _ => "Verify the operator's abuse/legal contact from its official crawler documentation before sending; do not guess an address.",
+    }
+}
+
+// Civil-date helpers (Howard Hinnant's algorithms), std-only.
+pub fn days_from_civil(y: i64, m: u32, d: u32) -> i64 {
+    let y = if m <= 2 { y - 1 } else { y };
+    let era = if y >= 0 { y } else { y - 399 } / 400;
+    let yoe = y - era * 400;
+    let mp = ((m + 9) % 12) as i64;
+    let doy = (153 * mp + 2) / 5 + d as i64 - 1;
+    let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+    era * 146097 + doe - 719468
+}
+pub fn civil_from_days(z: i64) -> (i64, u32, u32) {
+    let z = z + 719468;
+    let era = if z >= 0 { z } else { z - 146096 } / 146097;
+    let doe = z - era * 146097;
+    let yoe = (doe - doe / 1460 + doe / 36524 - doe / 146096) / 365;
+    let y = yoe + era * 400;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let d = (doy - (153 * mp + 2) / 5 + 1) as u32;
+    let m = if mp < 10 { mp + 3 } else { mp - 9 } as u32;
+    (if m <= 2 { y + 1 } else { y }, m, d)
+}
+pub fn add_days_iso(iso_date: &str, days: i64) -> Option<String> {
+    let p: Vec<&str> = iso_date.get(..10)?.split('-').collect();
+    if p.len() != 3 { return None; }
+    let (y, m, d) = (p[0].parse().ok()?, p[1].parse().ok()?, p[2].parse().ok()?);
+    let (y2, m2, d2) = civil_from_days(days_from_civil(y, m, d) + days);
+    Some(format!("{y2:04}-{m2:02}-{d2:02}"))
+}
+
+pub struct Invoice {
+    pub number: String,
+    pub issue_date: String,
+    pub due_date: String,
+    pub total_usd: u32,
+    pub payment_link: String,
+    pub text: String,
+    pub html: String,
+    pub json: String,
+}
+
+/// Numbered settlement/licence invoice. `seq` is the owner's sequence
+/// number (watcher persists it); `payment_link` is config — pass the
+/// Stripe Payment Link when created, else the placeholder is printed and
+/// flagged as not-yet-live in the draft email.
+pub fn invoice(inc: &Incident, pack: &EvidencePack, seq: u32, issue_date: &str, payment_link: &str) -> Invoice {
+    let st = &pack.settlement;
+    let compact: String = issue_date.chars().filter(|c| c.is_ascii_digit()).take(8).collect();
+    let number = format!("AEGIS-INV-{compact}-{seq:04}");
+    let due = add_days_iso(issue_date, INVOICE_DUE_DAYS).unwrap_or_else(|| issue_date.to_string());
+    let link = if payment_link.is_empty() {
+        if st.tier == "catalogue" { PAYMENT_LINK_PLACEHOLDER_CATALOGUE } else { PAYMENT_LINK_PLACEHOLDER_SITE }.to_string()
+    } else {
+        payment_link.to_string()
+    };
+    let operator = pack.identification.operator.clone().unwrap_or_else(|| "Unidentified operator".into());
+    let text = format!(
+        "INVOICE {number} — Aegis data-licence settlement\n\
+         Issuer: {} ({})\nBilled to: {} (crawler: {}; identity confidence: {})\n\
+         Site: {}\nIssue date: {issue_date}\nDue date: {due} ({INVOICE_DUE_DAYS} days)\n\n\
+         Line items:\n  1. One-year {} data licence for {} — US${}\n  \
+         2. Settlement premium for unlicensed use ({}x licence price in total, evidence attached) — US${}\n\
+         Total due: US${}\n\n\
+         Evidence: Aegis evidence pack, hash {} (prev {}), incident {} {} {} \"{}\".\n\
+         Pay here: {link}\nLicence portal: {PORTAL_URL}\n\
+         On payment you receive a licence key for clean, canary-free access; \
+         unlicensed crawling continues to receive the decoy. No refunds.\n\
+         This invoice is a settlement offer, not a court judgment. If you \
+         dispute identity or the facts, reply with evidence and it will be reviewed.\n",
+        inc.owner, inc.contact_email, operator,
+        pack.identification.crawler_token.clone().unwrap_or_else(|| "unknown".into()),
+        pack.identification.identity_confidence.label(), inc.site, st.tier, inc.site,
+        st.licence_price_usd, st.multiplier, st.total_usd - st.licence_price_usd,
+        st.total_usd, pack.hash, pack.prev_hash, inc.timestamp, inc.ip, inc.path,
+        inc.user_agent,
+    );
+    let html = format!(
+        "<!DOCTYPE html>\n<html lang=\"en\"><head><meta charset=\"utf-8\"><title>Invoice {} — US${}</title>\n<style>body{{font-family:Georgia,serif;max-width:820px;margin:2rem auto;padding:0 1rem}}h1{{color:#8a6d1a}}table{{border-collapse:collapse;width:100%}}td,th{{border:1px solid #999;padding:.4rem;text-align:left}}@media print{{body{{margin:0}}}}</style></head><body>\n<h1>Invoice {}</h1>\n<p>Issuer: {} ({})<br>Billed to: {} (identity confidence: {})<br>Site: {}<br>Issued: {} · Due: {}</p>\n<table><tr><th>Item</th><th>Amount</th></tr>\n<tr><td>One-year {} data licence for {}</td><td>US${}</td></tr>\n<tr><td>Settlement premium for unlicensed use ({}× total, evidence attached)</td><td>US${}</td></tr>\n<tr><th>Total due</th><th>US${}</th></tr></table>\n<p>Evidence pack hash: <code>{}</code></p>\n<p>Pay here: <a href=\"{}\">{}</a> · Licence portal: <a href=\"{PORTAL_URL}\">{PORTAL_URL}</a></p>\n<p>On payment you receive a licence key for clean, canary-free access. No refunds. This invoice is a settlement offer, not a court judgment; dispute with evidence and it will be reviewed.</p>\n</body></html>\n",
+        number, st.total_usd, number, esc(&inc.owner), esc(&inc.contact_email), esc(&operator),
+        pack.identification.identity_confidence.label(), esc(&inc.site), issue_date, due,
+        st.tier, esc(&inc.site), st.licence_price_usd, st.multiplier,
+        st.total_usd - st.licence_price_usd, st.total_usd, pack.hash, esc(&link), esc(&link),
+    );
+    let json = format!(
+        "{{\n  \"invoice\": \"{number}\",\n  \"issuer\": \"{}\",\n  \"billed_to\": \"{}\",\n  \"identity_confidence\": \"{}\",\n  \"site\": \"{}\",\n  \"issue_date\": \"{issue_date}\",\n  \"due_date\": \"{due}\",\n  \"tier\": \"{}\",\n  \"licence_price_usd\": {},\n  \"multiplier\": {},\n  \"total_usd\": {},\n  \"payment_link\": \"{}\",\n  \"evidence_hash\": \"{}\",\n  \"status\": \"PENDING_OWNER_APPROVAL\"\n}}\n",
+        json_esc(&inc.owner), json_esc(&operator),
+        pack.identification.identity_confidence.label(), json_esc(&inc.site),
+        st.tier, st.licence_price_usd, st.multiplier, st.total_usd,
+        json_esc(&link), pack.hash,
+    );
+    Invoice { number, issue_date: issue_date.to_string(), due_date: due, total_usd: st.total_usd, payment_link: link, text, html, json }
+}
+
+/// Polite, factual draft email. Queued for owner approval — NEVER sent
+/// automatically. No threats beyond a lawful small-claims option.
+pub fn email_draft(inc: &Incident, pack: &EvidencePack, inv: &Invoice) -> String {
+    let operator = pack.identification.operator.clone().unwrap_or_else(|| "Unidentified operator".into());
+    let route = operator_contact_route(&operator);
+    let placeholder_note = if inv.payment_link.starts_with("{{") {
+        "\n[OWNER NOTE — remove before sending: payment link placeholder not yet replaced with the live Stripe link.]\n"
+    } else { "" };
+    format!(
+        "STATUS: DRAFT — PENDING OWNER APPROVAL. Do not send without the owner's explicit yes.\n\
+         To: [{} abuse/legal contact — {}]\n\
+         From: {}\n\
+         Subject: Unlicensed AI crawl of {} — evidence pack and settlement invoice {} (US${})\n\
+         Attachments: evidence pack (JSON + HTML), invoice {} (HTML/text), small-claims summary.\n{placeholder_note}\n\
+         Dear {} team,\n\n\
+         We operate {}, protected by Aegis. AI use of the site's content requires a \
+         paid data licence, published at {PORTAL_URL} and in \
+         /.well-known/ai-data-licence.json. Our records show an unlicensed crawl:\n\n\
+         - When: {}\n- From: {} with user-agent \"{}\"\n- Request: {} {} (status {})\n{}\
+         - Identification confidence: {} (declared user-agent; please tell us if this was not your crawler)\n\n\
+         The attached evidence pack records the incident with a SHA-256 hash chain \
+         (hash {}). Intruders get the decoy, the evidence, and the invoice: \
+         unlicensed crawlers receive decoy content carrying canary tokens, and a \
+         canary surfacing in a dataset proves inclusion.\n\n\
+         To settle, please pay invoice {} for US${} by {}: {}\n\
+         That is the one-year {} licence (US${}) at a {}x settlement multiplier, \
+         stated openly as a settlement offer. On payment you receive a licence key \
+         for clean, canary-free access with attribution. No refunds.\n\n\
+         If you dispute the facts or identity, reply with evidence and we will review \
+         it promptly. If we cannot resolve it, we may pursue the amount through \
+         small-claims or other lawful process in an applicable jurisdiction.\n\n\
+         Regards,\n{} ({})\n",
+        operator, route, inc.contact_email, inc.site, inv.number, inv.total_usd, inv.number,
+        operator, inc.site, inc.timestamp, inc.ip, inc.user_agent, inc.method, inc.path,
+        inc.status,
+        if inc.canary_id.is_empty() { String::new() } else { format!("- Canary served: {}{}\n", inc.canary_id, if inc.canary_found_where.is_empty() { String::new() } else { format!(" (later surfaced in {})", inc.canary_found_where) }) },
+        pack.identification.identity_confidence.label(), pack.hash, inv.number, inv.total_usd,
+        inv.due_date, inv.payment_link, pack.settlement.tier, pack.settlement.licence_price_usd,
+        pack.settlement.multiplier, inc.owner, inc.contact_email,
+    )
+}
+
+/// Extract invoiceable incidents from combined-format log text: known AI
+/// crawler hits served content, and any trap-path hit. Humans and search
+/// engines not in the known list are ignored. Deduped by fingerprint.
+pub fn incidents_from_log(text: &str, site: &str, owner: &str, contact: &str, site_seed: &str) -> Vec<Incident> {
+    let trap = trap_path(site_seed);
+    let mut out: Vec<Incident> = Vec::new();
+    for line in text.lines() {
+        let Some(e) = crate::parse_log_line(line) else { continue };
+        let known = match_user_agent(&e.user_agent);
+        let trap_hit = e.path.starts_with(&trap) || e.path.contains("/aegis-trap-");
+        if known.is_none() && !trap_hit { continue; }
+        if e.path.starts_with("/robots.txt") { continue; } // fetching rules is good behaviour
+        // Timestamp inside [..] in combined format.
+        let ts = line.split('[').nth(1).and_then(|s| s.split(']').next()).unwrap_or("").to_string();
+        let inc = Incident {
+            site: site.to_string(), owner: owner.to_string(), contact_email: contact.to_string(),
+            timestamp: ts, ip: e.ip, user_agent: e.user_agent, method: e.method,
+            path: e.path, status: e.status, trap_hit,
+            robots_disallowed: known.map(|c| c.category == crate::Category::Training).unwrap_or(false) || trap_hit,
+            tier: "site".to_string(), source_log_line: line.to_string(),
+            ..Default::default()
+        };
+        let fp = incident_fingerprint(&inc);
+        if !out.iter().any(|i| incident_fingerprint(i) == fp) { out.push(inc); }
+    }
+    out
+}
+
+/// Minimal flat-JSON object parser for incident files (string/bool/number
+/// values only) — std-only, no serde. Unknown keys ignored.
+pub fn incident_from_json(text: &str) -> Incident {
+    let get_str = |key: &str| -> String {
+        let pat = format!("\"{key}\"");
+        let Some(pos) = text.find(&pat) else { return String::new() };
+        let rest = &text[pos + pat.len()..];
+        let Some(colon) = rest.find(':') else { return String::new() };
+        let rest = rest[colon + 1..].trim_start();
+        if !rest.starts_with('"') { return String::new() };
+        let mut out = String::new();
+        let mut chars = rest[1..].chars();
+        while let Some(c) = chars.next() {
+            match c {
+                '"' => break,
+                '\\' => match chars.next() {
+                    Some('n') => out.push('\n'),
+                    Some('t') => out.push('\t'),
+                    Some('r') => out.push('\r'),
+                    Some(other) => out.push(other),
+                    None => break,
+                },
+                c => out.push(c),
+            }
+        }
+        out
+    };
+    let get_bool = |key: &str| -> bool {
+        let pat = format!("\"{key}\"");
+        text.find(&pat)
+            .and_then(|pos| text[pos + pat.len()..].find(':').map(|c| text[pos + pat.len() + c + 1..].trim_start().starts_with("true")))
+            .unwrap_or(false)
+    };
+    let get_num = |key: &str| -> u32 {
+        let pat = format!("\"{key}\"");
+        text.find(&pat)
+            .and_then(|pos| text[pos + pat.len()..].find(':').map(|c| {
+                text[pos + pat.len() + c + 1..].trim_start().chars().take_while(|ch| ch.is_ascii_digit()).collect::<String>()
+            }))
+            .and_then(|s| s.parse().ok())
+            .unwrap_or(0)
+    };
+    Incident {
+        site: get_str("site"), owner: { let o = get_str("owner"); if o.is_empty() { get_str("claimant") } else { o } }, contact_email: get_str("contact_email"),
+        timestamp: get_str("timestamp"), ip: get_str("ip"), user_agent: get_str("user_agent"),
+        method: get_str("method"), path: get_str("path"), status: get_num("status"),
+        canary_id: get_str("canary_id"), canary_found_where: get_str("canary_found_where"),
+        trap_hit: get_bool("trap_hit"), robots_disallowed: get_bool("robots_disallowed"),
+        licence_presented: get_bool("licence_presented"),
+        tier: { let t = get_str("tier"); if t.is_empty() { "site".into() } else { t } },
+        source_log_line: get_str("source_log_line"), notes: get_str("notes"),
+    }
+}
+
+pub fn incident_to_json(inc: &Incident) -> String {
+    format!(
+        "{{\"site\":\"{}\",\"owner\":\"{}\",\"contact_email\":\"{}\",\"timestamp\":\"{}\",\"ip\":\"{}\",\"user_agent\":\"{}\",\"method\":\"{}\",\"path\":\"{}\",\"status\":{},\"canary_id\":\"{}\",\"canary_found_where\":\"{}\",\"trap_hit\":{},\"robots_disallowed\":{},\"licence_presented\":{},\"tier\":\"{}\",\"source_log_line\":\"{}\",\"notes\":\"{}\"}}",
+        json_esc(&inc.site), json_esc(&inc.owner), json_esc(&inc.contact_email),
+        json_esc(&inc.timestamp), json_esc(&inc.ip), json_esc(&inc.user_agent),
+        json_esc(&inc.method), json_esc(&inc.path), inc.status, json_esc(&inc.canary_id),
+        json_esc(&inc.canary_found_where), inc.trap_hit, inc.robots_disallowed,
+        inc.licence_presented, json_esc(&inc.tier), json_esc(&inc.source_log_line),
+        json_esc(&inc.notes),
+    )
+}
+
+#[cfg(test)]
+mod phase3_tests {
+    use super::*;
+
+    fn sample() -> Incident {
+        Incident {
+            site: "example.com".into(), owner: "Americo Simoes (OLYSSIPO)".into(),
+            contact_email: "amexsimoes@gmail.com".into(),
+            timestamp: "2026-12-27T06:01:00+08:00".into(), ip: "203.0.113.7".into(),
+            user_agent: "Mozilla/5.0 (compatible; GPTBot/1.2)".into(),
+            method: "GET".into(), path: "/article".into(), status: 200,
+            canary_id: crate::canary_token("example.com", "/article"),
+            trap_hit: false, robots_disallowed: true, tier: "site".into(),
+            source_log_line: "203.0.113.7 - - [27/Dec/2026:06:01:00 +0800] \"GET /article HTTP/1.1\" 200 5000 \"-\" \"GPTBot/1.2\"".into(),
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn identifies_known_crawler_medium_confidence() {
+        let id = identify(&sample());
+        assert_eq!(id.operator.as_deref(), Some("OpenAI"));
+        assert_eq!(id.identity_confidence, Confidence::Medium);
+        assert_eq!(id.event_confidence, Confidence::High); // canary served
+    }
+
+    #[test]
+    fn never_names_company_for_unknown_ua() {
+        let mut inc = sample();
+        inc.user_agent = "Mozilla/5.0 Firefox/128".into();
+        inc.canary_id.clear();
+        let id = identify(&inc);
+        assert!(id.operator.is_none());
+        assert_eq!(id.identity_confidence, Confidence::Unidentified);
+        let pack = evidence_pack(&inc, "GENESIS", 3).unwrap();
+        assert!(pack.json.contains("\"operator\": null"));
+        assert!(pack.html.contains("Unidentified operator"));
+    }
+
+    #[test]
+    fn settlement_math() {
+        assert_eq!(settlement("site", 3).unwrap().total_usd, 297);
+        assert_eq!(settlement("catalogue", 3).unwrap().total_usd, 2997);
+        assert_eq!(settlement("site", 1).unwrap().total_usd, 99);
+        assert!(settlement("enterprise", 3).is_none());
+        assert!(settlement("bogus", 3).is_none());
+    }
+
+    #[test]
+    fn hash_chain_verifies_and_detects_tamper() {
+        let inc = sample();
+        let pack = evidence_pack(&inc, "GENESIS", 3).unwrap();
+        assert!(verify_evidence_hash("GENESIS", &inc, &pack.hash));
+        let mut tampered = inc.clone();
+        tampered.ip = "198.51.100.9".into();
+        assert!(!verify_evidence_hash("GENESIS", &tampered, &pack.hash));
+        // Chaining: second pack uses first hash as prev.
+        let pack2 = evidence_pack(&inc, &pack.hash, 3).unwrap();
+        assert_ne!(pack.hash, pack2.hash);
+        assert!(verify_evidence_hash(&pack.hash, &inc, &pack2.hash));
+    }
+
+    #[test]
+    fn invoice_number_due_date_and_placeholder() {
+        let inc = sample();
+        let pack = evidence_pack(&inc, "GENESIS", 3).unwrap();
+        let inv = invoice(&inc, &pack, 7, "2026-12-27", "");
+        assert_eq!(inv.number, "AEGIS-INV-20261227-0007");
+        assert_eq!(inv.due_date, "2027-01-10");
+        assert_eq!(inv.total_usd, 297);
+        assert_eq!(inv.payment_link, PAYMENT_LINK_PLACEHOLDER_SITE);
+        assert!(inv.text.contains("US$297"));
+        assert!(inv.json.contains("PENDING_OWNER_APPROVAL"));
+        let inv2 = invoice(&inc, &pack, 8, "2026-12-27", "https://buy.stripe.com/test123");
+        assert_eq!(inv2.payment_link, "https://buy.stripe.com/test123");
+    }
+
+    #[test]
+    fn date_arithmetic() {
+        assert_eq!(add_days_iso("2026-12-27", 14).unwrap(), "2027-01-10");
+        assert_eq!(add_days_iso("2028-02-28", 1).unwrap(), "2028-02-29"); // leap
+        assert_eq!(add_days_iso("2026-01-31", 1).unwrap(), "2026-02-01");
+        assert!(add_days_iso("garbage", 1).is_none());
+    }
+
+    #[test]
+    fn email_draft_is_queued_not_sent_and_polite() {
+        let inc = sample();
+        let pack = evidence_pack(&inc, "GENESIS", 3).unwrap();
+        let inv = invoice(&inc, &pack, 1, "2026-12-27", "");
+        let draft = email_draft(&inc, &pack, &inv);
+        assert!(draft.contains("PENDING OWNER APPROVAL"));
+        assert!(draft.contains("small-claims"));
+        assert!(draft.contains("US$297"));
+        assert!(draft.contains("platform.openai.com/docs/bots"));
+        assert!(draft.contains("OWNER NOTE")); // placeholder flagged
+    }
+
+    #[test]
+    fn incidents_from_log_dedupes_and_skips_humans_and_robots() {
+        let log = "\
+203.0.113.7 - - [27/Dec/2026:06:00:00 +0800] \"GET /robots.txt HTTP/1.1\" 200 100 \"-\" \"GPTBot/1.2\"\n\
+203.0.113.7 - - [27/Dec/2026:06:01:00 +0800] \"GET /article HTTP/1.1\" 200 5000 \"-\" \"GPTBot/1.2\"\n\
+203.0.113.7 - - [27/Dec/2026:06:02:00 +0800] \"GET /article HTTP/1.1\" 200 5000 \"-\" \"GPTBot/1.2\"\n\
+198.51.100.2 - - [27/Dec/2026:06:03:00 +0800] \"GET /article HTTP/1.1\" 200 5000 \"-\" \"Mozilla/5.0 Firefox/128\"\n\
+192.0.2.9 - - [27/Dec/2026:06:04:00 +0800] \"GET /aegis-trap-deadbeef/index/ HTTP/1.1\" 200 900 \"-\" \"Mozilla/5.0 Chrome/120\"\n";
+        let incs = incidents_from_log(log, "example.com", "Americo Simoes (OLYSSIPO)", "amexsimoes@gmail.com", "example.com");
+        assert_eq!(incs.len(), 2, "GPTBot article (deduped) + trap hit");
+        assert!(incs.iter().any(|i| i.trap_hit));
+        assert!(incs.iter().any(|i| i.user_agent.contains("GPTBot")));
+    }
+
+    #[test]
+    fn incident_json_roundtrip() {
+        let inc = sample();
+        let back = incident_from_json(&incident_to_json(&inc));
+        assert_eq!(back.site, inc.site);
+        assert_eq!(back.user_agent, inc.user_agent);
+        assert_eq!(back.status, 200);
+        assert!(back.robots_disallowed);
+        assert_eq!(back.canary_id, inc.canary_id);
+        assert_eq!(incident_fingerprint(&back), incident_fingerprint(&inc));
+    }
+
+    #[test]
+    fn evidence_pack_contents() {
+        let inc = sample();
+        let pack = evidence_pack(&inc, "GENESIS", 3).unwrap();
+        assert!(pack.json.contains("\"total_usd\": 297"));
+        assert!(pack.json.contains("hash_chain"));
+        assert!(pack.html.contains("@media print"));
+        assert!(pack.html.contains("Intruders get the decoy, the evidence, and the invoice."));
+        assert!(pack.small_claims.contains("SMALL-CLAIMS SUMMARY"));
+        assert!(pack.small_claims.contains("US$297"));
+    }
+}
