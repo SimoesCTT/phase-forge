@@ -22,7 +22,8 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 ALPHABET = " abcdefghijklmnopqrstuvwxyz0123456789.,;:!?'-()/\n\"_=#*+<>[]{}|&%$@\\`~^"
 NSYM = len(ALPHABET)
-N = 128            # oscillators
+N = 128            # oscillators per reservoir
+K = int(os.environ.get("RESERVOIRS","4"))  # parallel reservoirs/books
 ALPHA = 2.0        # symbol injection strength (bridge winner)
 DECAY_SCALE = 0.75
 COUPLING = 0.16
@@ -56,8 +57,16 @@ def sym_id(c):
     return i if i >= 0 else 0
 
 class Brain:
-    """128 phasors; context as phase/amplitude; readout learns online."""
-    def __init__(self):
+    """128 phasors; context as phase/amplitude; readout learns online.
+    Parallel brains differ by frequency shift + codebook phase offset,
+    so each hears the same symbols in a different phase key."""
+    def __init__(self, seed=0):
+        self.seed=seed
+        shift=seed*0.37
+        self.cos_t=[math.cos(t+shift*0.01) for t in THETA]
+        self.sin_t=[math.sin(t+shift*0.01) for t in THETA]
+        self.code_r=[[math.cos(codebook_phase(s,i)+shift) for i in range(N)] for s in range(NSYM)] if seed else CODE_R
+        self.code_i=[[math.sin(codebook_phase(s,i)+shift) for i in range(N)] for s in range(NSYM)] if seed else CODE_I
         self.zr = [0.0] * N; self.zi = [0.0] * N
         self.W = [[0.0] * (2 * N) for _ in range(NSYM)]  # readout
         self.steps = 0; self.correct = 0; self.book = ""; self.offset = 0
@@ -68,12 +77,12 @@ class Brain:
         pr, pi = self.zr[:], self.zi[:]
         for i in range(N):
             prev = i - 1 if i else N - 1
-            rr = DECAY[i] * (COS_T[i] * pr[i] - SIN_T[i] * pi[i])
-            ri = DECAY[i] * (SIN_T[i] * pr[i] + COS_T[i] * pi[i])
+            rr = DECAY[i] * (self.cos_t[i] * pr[i] - self.sin_t[i] * pi[i])
+            ri = DECAY[i] * (self.sin_t[i] * pr[i] + self.cos_t[i] * pi[i])
             cr = COUPLING * (GC * pr[prev] - GS * pi[prev])
             ci = COUPLING * (GS * pr[prev] + GC * pi[prev])
-            zr = rr + cr + ALPHA * CODE_R[sym][i]
-            zi = ri + ci + ALPHA * CODE_I[sym][i]
+            zr = rr + cr + ALPHA * self.code_r[sym][i]
+            zi = ri + ci + ALPHA * self.code_i[sym][i]
             m = math.hypot(zr, zi)
             if m > 3.0: zr, zi = zr * 3.0 / m, zi * 3.0 / m
             self.zr[i], self.zi[i] = zr, zi
@@ -97,7 +106,7 @@ class Brain:
     def state(self):
         return {"steps": self.steps, "correct": self.correct,
                 "accuracy": round(self.correct / self.steps, 4) if self.steps else 0,
-                "book": self.book, "offset": self.offset, "commits": self.commits,
+                "book": self.book, "offset": self.offset, "commits": self.commits, "seed": self.seed,
                 "updated_unix": int(time.time()),
                 "weights_sha256": hashlib.sha256(
                     json.dumps([[round(x, 5) for x in r] for r in self.W]).encode()
@@ -111,7 +120,14 @@ class Brain:
             self.steps = int(st.get("steps", 0)); self.correct = int(st.get("correct", 0))
             self.offset = int(st.get("offset", 0)); self.commits = int(st.get("commits", 0))
 
-BRAIN = Brain()
+BRAINS=[Brain(seed=k) for k in range(K)]
+BRAIN=BRAINS[0]  # back-compat: old state loads into brain 0
+def ensemble_scores():
+    tot=[0.0]*NSYM
+    for b in BRAINS:
+        for i,v in enumerate(b.scores()): tot[i]+=v/len(BRAINS)
+    return tot
+def total_steps(): return sum(b.steps for b in BRAINS)
 
 def gh(method, path, payload=None):
     tok = os.environ.get("GITHUB_TOKEN", "")
@@ -132,8 +148,11 @@ def load_state_from_github():
     try:
         url = f"https://raw.githubusercontent.com/{REPO}/main/{STATE_PATH}"
         with urllib.request.urlopen(url, timeout=30) as r:
-            BRAIN.load(json.loads(r.read()))
-        print(f"resumed from GitHub state: steps={BRAIN.steps}", flush=True)
+            st=json.loads(r.read())
+            if st.get("brains"):
+                for b,bs in zip(BRAINS,st["brains"]): b.load(bs)
+            else: BRAIN.load(st)
+        print(f"resumed from GitHub state: steps={total_steps()}", flush=True)
     except Exception as e:
         print("no prior GitHub state (fresh brain):", e, flush=True)
 
@@ -159,32 +178,37 @@ def fetch_book(gid):
     with urllib.request.urlopen(req, timeout=60) as r:
         return r.read().decode("utf-8", "ignore")
 
-def learner():
-    load_state_from_github()
-    chunk = int(os.environ.get("LEARN_CHUNK", "20000"))
-    commit_every = int(os.environ.get("COMMIT_EVERY_SEC", "900"))
-    bi = 0
+def learner_one(brain, start_book):
+    chunk = int(os.environ.get("LEARN_CHUNK", "5000"))
+    bi = start_book
     while True:
-        gid, title = BOOKS[bi % len(BOOKS)]; bi += 1
-        try:
-            text = fetch_book(gid)
+        gid, title = BOOKS[bi % len(BOOKS)]; bi += len(BRAINS)
+        try: text = fetch_book(gid)
         except Exception as e:
             print("fetch failed", title, e, flush=True); time.sleep(60); continue
-        BRAIN.book = title
+        brain.book = title
         ids = [sym_id(c) for c in text]
-        pos = BRAIN.offset % max(1, len(ids) - chunk - 2) if BRAIN.offset else 0
+        pos = brain.offset % max(1, len(ids) - chunk - 2) if brain.offset else 0
         while pos + chunk < len(ids):
-            with BRAIN.lock:
+            with brain.lock:
                 for k in range(pos, pos + chunk):
-                    BRAIN.learn_char(ids[k], ids[k + 1])
-                BRAIN.offset = pos + chunk
-            print(f"learned {title} @{pos} steps={BRAIN.steps} "
-                  f"acc={BRAIN.correct/max(1,BRAIN.steps):.4f}", flush=True)
-            if time.time() - BRAIN.last_commit >= commit_every:
-                commit_state()
-            pos += chunk
-            time.sleep(1)  # yield CPU; free tier is 0.1 CPU
-        BRAIN.offset = 0
+                    brain.learn_char(ids[k], ids[k + 1])
+                brain.offset = pos + chunk
+            print(f"[brain{brain.seed}] {title} @{pos} steps={brain.steps} total={total_steps()} acc={brain.correct/max(1,brain.steps):.4f}", flush=True)
+            pos += chunk; time.sleep(0.2)
+        brain.offset = 0
+
+def committer():
+    commit_every = int(os.environ.get("COMMIT_EVERY_SEC", "900"))
+    while True:
+        time.sleep(60)
+        if time.time() - BRAIN.last_commit >= commit_every: commit_state()
+
+def learner():
+    load_state_from_github()
+    for k,b in enumerate(BRAINS):
+        threading.Thread(target=learner_one,args=(b,k),daemon=True).start()
+    committer()
 
 class H(BaseHTTPRequestHandler):
     def log_message(self, *a): pass
@@ -198,31 +222,34 @@ class H(BaseHTTPRequestHandler):
         from urllib.parse import urlparse, parse_qs
         u = urlparse(self.path); q = parse_qs(u.query)
         if u.path == "/health":
-            self.send_json({"ok": True, "steps": BRAIN.steps, "book": BRAIN.book})
+            self.send_json({"ok": True, "steps": total_steps(), "reservoirs": len(BRAINS), "books": [b.book for b in BRAINS]})
         elif u.path == "/state":
-            with BRAIN.lock: st = BRAIN.state()
+            st={"reservoirs":len(BRAINS),"steps":total_steps(),
+            "brains":[b.state() for b in BRAINS],
+            "note":"parallel phase reservoirs, merged readout = mean scores"}
             st.pop("W", None); self.send_json(st)
         elif u.path in ("/predict", "/generate"):
             text = (q.get("text") or ["the quick brown fox"])[0][:500]
-            with BRAIN.lock:
-                zr, zi = BRAIN.zr[:], BRAIN.zi[:]
-                for c in text: BRAIN.step(sym_id(c))
-                sc = BRAIN.scores()
-                top = sorted(range(NSYM), key=lambda s: -sc[s])[:5]
-                gen = ""
-                if u.path == "/generate":
-                    for _ in range(160):
-                        s = BRAIN.scores(); nxt = max(range(NSYM), key=lambda i: s[i])
-                        gen += ALPHABET[nxt]; BRAIN.step(nxt)
-                BRAIN.zr, BRAIN.zi = zr, zi  # asking must not disturb learning
+            saved=[(b.zr[:],b.zi[:]) for b in BRAINS]
+            for b in BRAINS:
+                for c in text: b.step(sym_id(c))
+            sc = ensemble_scores()
+            top = sorted(range(NSYM), key=lambda s: -sc[s])[:5]
+            gen = ""
+            if u.path == "/generate":
+                for _ in range(160):
+                    s = ensemble_scores(); nxt = max(range(NSYM), key=lambda i: s[i])
+                    gen += ALPHABET[nxt]
+                    for b in BRAINS: b.step(nxt)
+            for b,(zr,zi) in zip(BRAINS,saved): b.zr,b.zi=zr,zi
             self.send_json({"text": text,
                             "next_top5": [{"char": ALPHABET[s], "score": round(sc[s], 4)} for s in top],
-                            "generated": gen, "steps_learned": BRAIN.steps})
+                            "generated": gen, "steps_learned": total_steps(), "reservoirs": len(BRAINS)})
         elif u.path == "/":
             body = (f"<!doctype html><title>Phase Forge — alive on Render</title>"
                     f"<h1>Phase Forge</h1><p>Phase AI learning public-domain literature "
                     f"on free CPU. GitHub is its memory.</p>"
-                    f"<p>Steps learned: {BRAIN.steps} · reading: {BRAIN.book or 'waking'} · "
+                    f"<p>{len(BRAINS)} parallel reservoirs · steps learned: {total_steps()} · reading: {', '.join(b.book or 'waking' for b in BRAINS)} · "
                     f"<a href='/state'>state</a> · <a href='/predict?text=greetings%20my%20friend'>predict</a> · "
                     f"<a href='/generate?text=the%20quick%20brown%20fox'>generate</a> · "
                     f"<a href='https://simoesctt.github.io/phase-forge/'>webpage</a></p>").encode()
