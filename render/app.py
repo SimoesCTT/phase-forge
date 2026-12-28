@@ -149,17 +149,19 @@ class Brain:
         f = self.features()
         return [sum(map(mul, row, f)) for row in self.W]
     def learn_char(self, sym, nxt):
-        """Predict next symbol from current phase state, then NLMS update."""
-        f = self.features(); sc = self.scores()
+        """Predict next symbol from current phase state, then NLMS update.
+        Same maths, list-comprehension inner loops: on Render's 0.1 CPU
+        the readout update is the whole budget, so it must be fast."""
+        f = self.features()
+        sc = [sum(map(mul, row, f)) for row in self.W]
         pred = max(range(NSYM), key=lambda s: sc[s])
         if pred == nxt: self.correct += 1
-        norm = sum(x * x for x in f) + 1.0
-        for s in range(NSYM):
-            target = 1.0 if s == nxt else 0.0
-            err = target - sc[s]
+        norm = sum(map(mul, f, f)) + 1.0
+        for s, row in enumerate(self.W):
+            err = (1.0 if s == nxt else 0.0) - sc[s]
             if abs(err) > 1e-9:
-                g = LR * err / norm; row = self.W[s]
-                for j in range(DIM): row[j] += g * f[j]
+                g = LR * err / norm
+                self.W[s] = [w + g * x for w, x in zip(row, f)]
         self.step(sym); self.steps += 1
         return pred
     def state(self):
@@ -195,7 +197,7 @@ def total_steps(): return sum(b.steps for b in BRAINS)
 # Continuous-feed bookkeeping. Seen item hashes persist in the GitHub
 # state commit (capped), so a wake does not relearn yesterday's items.
 FEED = {"seen": set(), "items_learned": 0, "chars_learned": 0,
-        "last_poll_unix": 0, "polls": 0, "errors": {}, "lock": threading.Lock()}
+        "last_poll_unix": 0, "polls": 0, "errors": {}, "active": 0, "lock": threading.Lock()}
 def feed_summary():
     with FEED["lock"]:
         return {"feeds": [f[0] for f in FEEDS], "items_learned": FEED["items_learned"],
@@ -287,11 +289,20 @@ def fetch_book(gid):
     if m: text = text[:m.start()]
     return text
 
-def learn_text(brain, text, label, chunk=2000, pause=0.05):
+def learn_text(brain, text, label, chunk=2000, pause=0.05, priority=False):
     """Learn a bounded text in small chunks, yielding the CPU between
     chunks so HTTP and the book threads are not starved on 0.1 CPU."""
     ids = [sym_id(c) for c in text]
     brain.source = label
+    if priority:
+        with FEED["lock"]: FEED["active"] += 1
+    try:
+        return _learn_ids(brain, ids, chunk, pause)
+    finally:
+        if priority:
+            with FEED["lock"]: FEED["active"] -= 1
+
+def _learn_ids(brain, ids, chunk, pause):
     for pos in range(0, max(0, len(ids) - 1), chunk):
         seg = ids[pos:pos + chunk + 1]
         with brain.lock:
@@ -343,10 +354,12 @@ def feed_learner():
     across brains, capped per poll so a backlog cannot monopolise
     the free CPU. Poll interval default 30 min: polite, continuous."""
     poll = int(os.environ.get("FEED_POLL_SEC", "1800"))
-    max_items = int(os.environ.get("FEED_MAX_ITEMS", "10"))
+    max_items = int(os.environ.get("FEED_MAX_ITEMS", "5"))
+    char_budget = int(os.environ.get("FEED_CHAR_BUDGET", "6000"))
     time.sleep(20)  # let books/state load first
     turn = INSTANCE_SHIFT
     while True:
+        budget = char_budget
         for name, url, licence in FEEDS:
             try:
                 items = parse_feed(fetch_text(url, timeout=45))[:max_items]
@@ -355,13 +368,15 @@ def feed_learner():
                 print(f"[feed] {name} failed: {e}", flush=True); continue
             with FEED["lock"]: FEED["errors"].pop(name, None)
             for guid, title, summary in items:
+                if budget <= 0: break  # unseen items wait for next poll
                 h = hashlib.sha256(f"{name}|{guid}".encode()).hexdigest()[:16]
                 with FEED["lock"]:
                     if h in FEED["seen"]: continue
                     FEED["seen"].add(h)
-                text = f"\n{name}: {title}. {summary}\n"[:2200]
+                text = f"\n{name}: {title}. {summary}\n"[:1500]
+                budget -= len(text)
                 brain = BRAINS[turn % len(BRAINS)]; turn += 1
-                n = learn_text(brain, text, f"feed:{name}")
+                n = learn_text(brain, text, f"feed:{name}", priority=True)
                 with FEED["lock"]:
                     FEED["items_learned"] += 1; FEED["chars_learned"] += n
                 print(f"[feed] {name} -> brain{brain.seed} '{title[:60]}' "
@@ -377,7 +392,7 @@ def feed_learner():
                 if h in FEED["seen"]: continue
                 FEED["seen"].add(h)
             brain = BRAINS[turn % len(BRAINS)]; turn += 1
-            learn_text(brain, text[:60000], f"code:{label}")
+            learn_text(brain, text[:20000], f"code:{label}", priority=True)
             print(f"[code] {label} -> brain{brain.seed} total={total_steps()}", flush=True)
         with FEED["lock"]:
             FEED["polls"] += 1; FEED["last_poll_unix"] = int(time.time())
@@ -386,7 +401,7 @@ def feed_learner():
         time.sleep(poll)
 
 def learner_one(brain, start_book):
-    chunk = int(os.environ.get("LEARN_CHUNK", "5000"))
+    chunk = min(1000, int(os.environ.get("LEARN_CHUNK", "1000")))
     bi = start_book + INSTANCE_SHIFT
     while True:
         gid, title = BOOKS[bi % len(BOOKS)]; bi += len(BRAINS)
@@ -403,6 +418,7 @@ def learner_one(brain, start_book):
                 brain.offset = pos + chunk
             print(f"[brain{brain.seed}] {title} @{pos} steps={brain.steps} total={total_steps()} acc={brain.correct/max(1,brain.steps):.4f}", flush=True)
             pos += chunk; time.sleep(0.2)
+            while FEED["active"]: time.sleep(0.5)  # fresh feed first
         brain.offset = 0
 
 def committer():
