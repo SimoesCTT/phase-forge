@@ -225,10 +225,26 @@ def committer():
         if time.time() - BRAIN.last_commit >= commit_every: commit_state()
         time.sleep(60)
 
+PEERS = ["https://phase-forge.onrender.com/health",
+         "https://phase-forge-v4h3.onrender.com/health"]
+
+def peer_pinger():
+    # Both Render learners ping each other every 10 minutes so neither
+    # sleeps (free tier sleeps after ~15 idle minutes). The GitHub
+    # keepalive workflow wakes Render 1; Render 1 then wakes Render 2.
+    while True:
+        for url in PEERS:
+            try:
+                with urllib.request.urlopen(url, timeout=120) as r: r.read()
+            except Exception as e:
+                print(f"[peer] ping {url} failed: {e}", flush=True)
+        time.sleep(600)
+
 def learner():
     load_state_from_github()
     for k,b in enumerate(BRAINS):
         threading.Thread(target=learner_one,args=(b,k),daemon=True).start()
+    threading.Thread(target=peer_pinger, daemon=True).start()
     committer()
 
 class H(BaseHTTPRequestHandler):
