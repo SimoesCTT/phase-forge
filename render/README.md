@@ -41,3 +41,38 @@ was 256). Old state migrates by zero-padding, so prior learning is
 preserved and the new features learn from zero. `/health` reports
 `"quantum": "qpair+qborn"`. Classical simulation of Americo's CTT
 Quantum Engine primitives; no quantum hardware or speedup claim.
+
+## Continuous licence-clean diet (2026-12-29)
+
+Both Render learners (identical code, hostname-sharded book starts so
+they do not duplicate each other) now self-feed continuously:
+
+- **Books/dialogue:** 24 Project Gutenberg public-domain titles
+  (was 8), including dialogue-heavy plays — *The Importance of Being
+  Earnest*, *Pygmalion*, *Romeo and Juliet* — plus Austen, Brontë,
+  Wilde, Wells, Twain, Alcott, Stevenson. Gutenberg header/footer
+  boilerplate is stripped before learning.
+- **RSS/Atom tech+science, polled every 30 min, new items only**
+  (seen-item hashes persist in the GitHub state commit; max 10 items
+  per feed per poll, text capped, learned in small chunks so HTTP and
+  books are not starved on 0.1 CPU):
+  NASA Science + NASA Technology and NIST News + NIST Information
+  Technology (US-government public domain); PLOS ONE + PLOS
+  Computational Biology and eLife (CC BY); Rust Blog (MIT/Apache-2.0);
+  Stack Overflow `rust`, `python`, `machine-learning` tag feeds
+  (CC BY-SA; attribution: Stack Overflow contributors, via
+  stackoverflow.com). Feed text is learned, not republished; source
+  names/licences are exposed at `/state`.
+- **Code:** Americo's own Aegis / Phase Forge / UniC READMEs from
+  GitHub raw, refreshed per poll cycle, learned only when changed.
+- **Robots:** `robots.txt` is checked (cached per host) before every
+  book/feed/code fetch; explicit disallow is honoured and recorded in
+  `/state` feed errors.
+- **Excluded on purpose:** arXiv (per-paper licences vary), Hacker
+  News and commercial news (copyrighted), CC-NC dialogue datasets,
+  Wikinews (closed/read-only 2026). Licence-clean only.
+
+`/health` reports `book_count`, current per-brain `sources`,
+`feed_items_learned`, `feed_polls`, and feed names; `/state` adds
+licences and per-feed errors. Honest limit: a richer diet improves
+patterns/vocabulary; it does not by itself make it talk or code.
