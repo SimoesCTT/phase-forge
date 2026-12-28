@@ -67,6 +67,18 @@ a{color:var(--cyan)}code{background:#0d1220;padding:2px 6px;border-radius:6px}
 <canvas id="wave" width="1000" height="260" aria-label="Waveform: input versus prediction"></canvas>
 <p class="small"><span style="color:var(--cyan)">— input</span> &nbsp; <span style="color:var(--gold)">— one-step-ahead prediction</span></p></section>
 
+<section class="card" style="margin-top:16px"><h2>Its heartbeat: alive in GitHub</h2>
+<p>Phase Forge does not only learn in your browser. Every six hours a GitHub Actions workflow — free CPU, no server, no GPU warehouse — fetches Singapore's hourly temperature stream from Open-Meteo, runs the same 64-phasor reservoir, learns online, and commits its updated brain back into the repository. The repo is its memory; the workflow is its heartbeat.</p>
+<div class="stats">
+<div class="stat"><b id="hb-runs">—</b><span>heartbeat runs</span></div>
+<div class="stat"><b id="hb-steps">—</b><span>total steps learned in GitHub</span></div>
+<div class="stat"><b id="hb-rmse">—</b><span>last RMSE, second half (°C)</span></div>
+<div class="stat"><b id="hb-persist">—</b><span>persistence baseline (°C)</span></div>
+</div>
+<p class="small" id="hb-status">Loading heartbeat state…</p>
+<p class="small">Honest limit: one-step weather prediction is an easy task. The heartbeat proves the living loop — ingest, learn, remember, repeat, for almost zero rent — not intelligence. <a href="https://github.com/SimoesCTT/phase-forge/actions/workflows/heartbeat.yml">Watch it beat</a> · <a href="https://github.com/SimoesCTT/phase-forge/blob/main/heartbeat/state.json">Its brain (state.json)</a> · <a href="https://github.com/SimoesCTT/phase-forge/blob/main/heartbeat/history.csv">Learning history</a></p>
+</section>
+
 <section class="card" style="margin-top:16px"><h2>How it learns</h2>
 <p>Each oscillator holds a phasor <code>z = a + bi</code>. Every step it rotates by its own frequency, decays, receives the input, and hears its ring neighbour phase-shifted by the golden angle:</p>
 <p><code>zᵢ ← dᵢ·e<sup>iθᵢ</sup>zᵢ + gᵢ·u + c·e<sup>iφ</sup>zᵢ₋₁</code>, then a smooth soft-clamp keeps amplitudes bounded so phases stay meaningful.</p>
@@ -166,4 +178,15 @@ document.getElementById('coup').oninput=e=>{coupling=parseFloat(e.target.value);
 document.getElementById('noise').oninput=e=>{document.getElementById('noisev').textContent=parseFloat(e.target.value).toFixed(2);};
 document.getElementById('source').onchange=()=>{feedIdx=0;errAcc=0;errN=0;};
 loop();
+// heartbeat state, written by GitHub Actions into this same folder
+fetch('heartbeat.json').then(r=>r.json()).then(s=>{
+  document.getElementById('hb-runs').textContent=s.runs;
+  document.getElementById('hb-steps').textContent=s.steps_total.toLocaleString();
+  document.getElementById('hb-rmse').textContent=s.rmse_second_half_c.toFixed(3);
+  document.getElementById('hb-persist').textContent=s.rmse_persistence_c.toFixed(3);
+  document.getElementById('hb-status').textContent=
+    'Last beat '+new Date(s.updated_unix*1000).toLocaleString()+
+    ' · source '+s.source+' · '+s.stream_points+' points ingested · first-half RMSE '+
+    s.rmse_first_half_c.toFixed(3)+' °C improving to '+s.rmse_second_half_c.toFixed(3)+' °C as it learns.';
+}).catch(()=>{document.getElementById('hb-status').textContent='Heartbeat state not published yet.';});
 </script></body></html>
