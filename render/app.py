@@ -2,7 +2,10 @@
 """Phase Forge on Render — the phase AI, awake on free compute.
 
 Render (free web service) is the body: while awake it continuously
-ingests licence-clean public-domain literature (Project Gutenberg),
+ingests licence-clean text only — public-domain literature and
+dialogue plays (Project Gutenberg), RSS/Atom tech+science feeds
+(NASA/NIST US-government public domain, PLOS/eLife CC BY, Rust blog
+MIT/Apache, Stack Overflow CC BY-SA), and Americo's own repo docs —
 learns online (symbol -> phases -> symbol, NLMS readout only, CPU,
 AERA Quantum qpair+qborn features: tensor-product pair terms and
 Born-rule |z|^2, the measured winner in the Rust bridge),
@@ -19,7 +22,10 @@ Env: PORT (Render sets), GITHUB_TOKEN (optional, secret; enables
 state commits), LEARN_CHUNK, COMMIT_EVERY_SEC.
 Stdlib only. No spending, no API keys required to learn.
 """
-import base64, hashlib, json, math, os, threading, time, urllib.request
+import base64, hashlib, html, json, math, os, re, threading, time, urllib.request
+import xml.etree.ElementTree as ET
+from urllib.parse import urlparse as _urlparse
+from urllib.robotparser import RobotFileParser
 from operator import mul
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
@@ -31,12 +37,48 @@ ALPHA = 2.0        # symbol injection strength (bridge winner)
 DECAY_SCALE = 0.75
 COUPLING = 0.16
 LR = 0.05          # NLMS step
-BOOKS = [  # Project Gutenberg, public domain
+BOOKS = [  # Project Gutenberg, public domain; dialogue-heavy plays
+    # and novels included on purpose: conversation shape, not just prose.
     (1342, "Pride and Prejudice"), (84, "Frankenstein"),
     (11, "Alice's Adventures in Wonderland"), (1661, "Sherlock Holmes"),
     (1400, "Great Expectations"), (2701, "Moby Dick"),
     (2814, "Dubliners"), (219, "Heart of Darkness"),
+    (158, "Emma"), (161, "Sense and Sensibility"),
+    (105, "Persuasion"), (1260, "Jane Eyre"),
+    (768, "Wuthering Heights"), (345, "Dracula"),
+    (174, "The Picture of Dorian Gray"), (35, "The Time Machine"),
+    (36, "The War of the Worlds"), (74, "Tom Sawyer"),
+    (514, "Little Women"), (120, "Treasure Island"),
+    (12, "Through the Looking-Glass"),
+    (844, "The Importance of Being Earnest (play)"),
+    (3825, "Pygmalion (play)"), (1513, "Romeo and Juliet (play)"),
 ]
+# Licence-clean continuous feeds only. Excluded on purpose: arXiv
+# (per-paper licences vary), Hacker News / commercial news (copyrighted),
+# CC-NC dialogue datasets. Attribution for CC sources is in render/README.
+FEEDS = [  # (name, url, licence)
+    ("NASA Science", "https://science.nasa.gov/feed/", "US gov public domain"),
+    ("NASA Technology", "https://www.nasa.gov/technology/feed/", "US gov public domain"),
+    ("NIST News", "https://www.nist.gov/news-events/news/rss.xml", "US gov public domain"),
+    ("NIST Information Technology", "https://www.nist.gov/news-events/information%20technology/rss.xml", "US gov public domain"),
+    ("PLOS ONE", "https://journals.plos.org/plosone/feed/atom", "CC BY"),
+    ("PLOS Computational Biology", "https://journals.plos.org/ploscompbiol/feed/atom", "CC BY"),
+    ("eLife", "https://elifesciences.org/rss/recent.xml", "CC BY"),
+    ("Rust Blog", "https://blog.rust-lang.org/feed.xml", "MIT/Apache-2.0"),
+    ("Stack Overflow rust", "https://stackoverflow.com/feeds/tag?tagnames=rust&sort=newest", "CC BY-SA"),
+    ("Stack Overflow python", "https://stackoverflow.com/feeds/tag?tagnames=python&sort=newest", "CC BY-SA"),
+    ("Stack Overflow machine-learning", "https://stackoverflow.com/feeds/tag?tagnames=machine-learning&sort=newest", "CC BY-SA"),
+]
+CODE_TEXTS = [  # Americo's own repos: code + docs, his licence, his call
+    ("Aegis README (code/docs)", "https://raw.githubusercontent.com/SimoesCTT/aegis-ai-blocker/main/README.md"),
+    ("Phase Forge README (code/docs)", "https://raw.githubusercontent.com/SimoesCTT/phase-forge/main/README.md"),
+    ("UniC README (code/docs)", "https://raw.githubusercontent.com/SimoesCTT/UniC/main/README.md"),
+]
+# The two Render instances run identical code; shard their starting
+# points by hostname so they read different books first instead of
+# duplicating each other step for step.
+INSTANCE_SHIFT = int(hashlib.sha256(
+    os.environ.get("RENDER_EXTERNAL_HOSTNAME", "local").encode()).hexdigest()[:4], 16)
 REPO = "SimoesCTT/phase-forge"
 STATE_PATH = "render/state.json"
 
@@ -74,6 +116,7 @@ class Brain:
         self.zr = [0.0] * N; self.zi = [0.0] * N
         self.W = [[0.0] * DIM for _ in range(NSYM)]  # readout
         self.steps = 0; self.correct = 0; self.book = ""; self.offset = 0
+        self.source = ""  # current diet label: book / feed / code
         self.lock = threading.Lock(); self.last_commit = 0; self.commits = 0
     def features(self):
         # z, then AERA Quantum qpair (tensor-product pair terms for
@@ -122,7 +165,7 @@ class Brain:
     def state(self):
         return {"steps": self.steps, "correct": self.correct,
                 "accuracy": round(self.correct / self.steps, 4) if self.steps else 0,
-                "book": self.book, "offset": self.offset, "commits": self.commits, "seed": self.seed,
+                "book": self.book, "source": self.source, "offset": self.offset, "commits": self.commits, "seed": self.seed,
                 "updated_unix": int(time.time()),
                 "weights_sha256": hashlib.sha256(
                     json.dumps([[round(x, 5) for x in r] for r in self.W]).encode()
@@ -149,6 +192,16 @@ def ensemble_scores():
     return tot
 def total_steps(): return sum(b.steps for b in BRAINS)
 
+# Continuous-feed bookkeeping. Seen item hashes persist in the GitHub
+# state commit (capped), so a wake does not relearn yesterday's items.
+FEED = {"seen": set(), "items_learned": 0, "chars_learned": 0,
+        "last_poll_unix": 0, "polls": 0, "errors": {}, "lock": threading.Lock()}
+def feed_summary():
+    with FEED["lock"]:
+        return {"feeds": [f[0] for f in FEEDS], "items_learned": FEED["items_learned"],
+                "chars_learned": FEED["chars_learned"], "polls": FEED["polls"],
+                "last_poll_unix": FEED["last_poll_unix"], "errors": dict(FEED["errors"])}
+
 def gh(method, path, payload=None):
     tok = os.environ.get("GITHUB_TOKEN", "")
     if not tok: return None
@@ -172,6 +225,9 @@ def load_state_from_github():
             if st.get("brains"):
                 for b,bs in zip(BRAINS,st["brains"]): b.load(bs)
             else: BRAIN.load(st)
+            with FEED["lock"]:
+                FEED["seen"] = set(st.get("feed_seen", [])[-4000:])
+                FEED["items_learned"] = int(st.get("feed_items_learned", 0))
         print(f"resumed from GitHub state: steps={total_steps()}", flush=True)
     except Exception as e:
         print("no prior GitHub state (fresh brain):", e, flush=True)
@@ -181,7 +237,10 @@ def commit_state():
         print("GITHUB_TOKEN unset: state kept in memory only this wake", flush=True)
         return False
     cur = gh("GET", f"/repos/{REPO}/contents/{STATE_PATH}")
-    st={"reservoirs":len(BRAINS),"steps":total_steps(),"brains":[b.state() for b in BRAINS]}
+    with FEED["lock"]:
+        seen = sorted(FEED["seen"])[-4000:]; items = FEED["items_learned"]
+    st={"reservoirs":len(BRAINS),"steps":total_steps(),"brains":[b.state() for b in BRAINS],
+        "feed_seen":seen,"feed_items_learned":items}
     payload = {"message": "render: phase AI learned, state committed [skip ci]",
                "content": base64.b64encode(json.dumps(st).encode()).decode(),
                "branch": "main"}
@@ -192,21 +251,149 @@ def commit_state():
         print(f"state committed to GitHub (steps={st['steps']})", flush=True)
     return bool(ok)
 
-def fetch_book(gid):
-    url = f"https://www.gutenberg.org/files/{gid}/{gid}-0.txt"
-    req = urllib.request.Request(url, headers={"User-Agent": "phase-forge-render"})
-    with urllib.request.urlopen(req, timeout=60) as r:
+_ROBOTS = {}
+def robots_allow(url):
+    """Respect robots.txt (cached per host). If robots cannot be read,
+    allow: feeds/books here are published for syndication/reading, and
+    a missing robots file is not a prohibition. Explicit Disallow wins."""
+    host = _urlparse(url).netloc
+    if host not in _ROBOTS:
+        rp = RobotFileParser()
+        try:
+            req = urllib.request.Request(f"https://{host}/robots.txt", headers={
+                "User-Agent": "phase-forge-render (licence-clean learner)"})
+            with urllib.request.urlopen(req, timeout=20) as r:
+                rp.parse(r.read().decode("utf-8", "ignore").splitlines())
+        except Exception:
+            rp = None  # unreadable robots is not a prohibition
+        _ROBOTS[host] = rp
+    rp = _ROBOTS[host]
+    return True if rp is None else rp.can_fetch("phase-forge-render", url)
+
+def fetch_text(url, timeout=60):
+    if not robots_allow(url):
+        raise PermissionError(f"robots.txt disallows {url}")
+    req = urllib.request.Request(url, headers={
+        "User-Agent": "phase-forge-render (licence-clean learner; +https://simoesctt.github.io/phase-forge/)"})
+    with urllib.request.urlopen(req, timeout=timeout) as r:
         return r.read().decode("utf-8", "ignore")
+
+def fetch_book(gid):
+    text = fetch_text(f"https://www.gutenberg.org/files/{gid}/{gid}-0.txt")
+    # Strip the Gutenberg header/footer: licence boilerplate is not diet.
+    m = re.search(r"\*\*\* START OF.*?\*\*\*", text, re.S)
+    if m: text = text[m.end():]
+    m = re.search(r"\*\*\* END OF", text)
+    if m: text = text[:m.start()]
+    return text
+
+def learn_text(brain, text, label, chunk=2000, pause=0.05):
+    """Learn a bounded text in small chunks, yielding the CPU between
+    chunks so HTTP and the book threads are not starved on 0.1 CPU."""
+    ids = [sym_id(c) for c in text]
+    brain.source = label
+    for pos in range(0, max(0, len(ids) - 1), chunk):
+        seg = ids[pos:pos + chunk + 1]
+        with brain.lock:
+            for k in range(len(seg) - 1):
+                brain.learn_char(seg[k], seg[k + 1])
+        if pause: time.sleep(pause)
+    return max(0, len(ids) - 1)
+
+_TAG = re.compile(r"<[^>]+>")
+def clean_html(s):
+    return re.sub(r"\s+", " ", html.unescape(_TAG.sub(" ", s or ""))).strip()
+
+def parse_feed(xml_text):
+    """RSS 2.0 + Atom, stdlib only. Returns [(guid, title, summary)]."""
+    try:
+        root = ET.fromstring(xml_text)
+    except ET.ParseError:
+        # Some publishers emit bare & / control chars (NASA Science did):
+        # sanitize and retry once rather than dropping the feed.
+        fixed = re.sub(r"[\x00-\x08\x0b\x0c\x0e-\x1f]", "", xml_text)
+        fixed = re.sub(r'"(?=[a-zA-Z_][\w.:-]*=)', '" ', fixed)  # glued attrs
+        fixed = re.sub(r"&(?!(#\d+|#x[0-9a-fA-F]+|[a-zA-Z]+);)", "&amp;", fixed)
+        # HTML entities (&nbsp; etc.) are undefined in XML: expand them.
+        fixed = re.sub(r"&([a-zA-Z]+);",
+                       lambda mm: mm.group(0) if mm.group(1) in
+                       ("amp", "lt", "gt", "quot", "apos")
+                       else html.unescape(mm.group(0)), fixed)
+        root = ET.fromstring(fixed)
+    items = []
+    for el in root.iter():
+        if el.tag.rsplit("}", 1)[-1] not in ("item", "entry"):
+            continue
+        fields = {}
+        for child in el:
+            name = child.tag.rsplit("}", 1)[-1]
+            if name == "link" and not (child.text or "").strip():
+                fields[name] = child.get("href", "")
+            elif name in ("title", "description", "summary", "guid", "id", "link"):
+                fields.setdefault(name, "".join(child.itertext()).strip())
+        title = clean_html(fields.get("title", ""))
+        summary = clean_html(fields.get("description") or fields.get("summary", ""))
+        guid = fields.get("guid") or fields.get("id") or fields.get("link") or title
+        if title or summary:
+            items.append((guid, title, summary))
+    return items
+
+def feed_learner():
+    """Poll licence-clean feeds; learn only new items, round-robin
+    across brains, capped per poll so a backlog cannot monopolise
+    the free CPU. Poll interval default 30 min: polite, continuous."""
+    poll = int(os.environ.get("FEED_POLL_SEC", "1800"))
+    max_items = int(os.environ.get("FEED_MAX_ITEMS", "10"))
+    time.sleep(20)  # let books/state load first
+    turn = INSTANCE_SHIFT
+    while True:
+        for name, url, licence in FEEDS:
+            try:
+                items = parse_feed(fetch_text(url, timeout=45))[:max_items]
+            except Exception as e:
+                with FEED["lock"]: FEED["errors"][name] = str(e)[:120]
+                print(f"[feed] {name} failed: {e}", flush=True); continue
+            with FEED["lock"]: FEED["errors"].pop(name, None)
+            for guid, title, summary in items:
+                h = hashlib.sha256(f"{name}|{guid}".encode()).hexdigest()[:16]
+                with FEED["lock"]:
+                    if h in FEED["seen"]: continue
+                    FEED["seen"].add(h)
+                text = f"\n{name}: {title}. {summary}\n"[:2200]
+                brain = BRAINS[turn % len(BRAINS)]; turn += 1
+                n = learn_text(brain, text, f"feed:{name}")
+                with FEED["lock"]:
+                    FEED["items_learned"] += 1; FEED["chars_learned"] += n
+                print(f"[feed] {name} -> brain{brain.seed} '{title[:60]}' "
+                      f"items={FEED['items_learned']} total={total_steps()}", flush=True)
+            time.sleep(2)  # polite spacing between publishers
+        # Code diet: own-repo docs, refreshed each poll cycle, small.
+        for label, url in CODE_TEXTS:
+            try: text = fetch_text(url, timeout=45)
+            except Exception as e:
+                print(f"[code] {label} failed: {e}", flush=True); continue
+            h = hashlib.sha256(text.encode()).hexdigest()[:16]
+            with FEED["lock"]:
+                if h in FEED["seen"]: continue
+                FEED["seen"].add(h)
+            brain = BRAINS[turn % len(BRAINS)]; turn += 1
+            learn_text(brain, text[:60000], f"code:{label}")
+            print(f"[code] {label} -> brain{brain.seed} total={total_steps()}", flush=True)
+        with FEED["lock"]:
+            FEED["polls"] += 1; FEED["last_poll_unix"] = int(time.time())
+            if len(FEED["seen"]) > 8000:  # bound memory
+                FEED["seen"] = set(sorted(FEED["seen"])[-4000:])
+        time.sleep(poll)
 
 def learner_one(brain, start_book):
     chunk = int(os.environ.get("LEARN_CHUNK", "5000"))
-    bi = start_book
+    bi = start_book + INSTANCE_SHIFT
     while True:
         gid, title = BOOKS[bi % len(BOOKS)]; bi += len(BRAINS)
         try: text = fetch_book(gid)
         except Exception as e:
             print("fetch failed", title, e, flush=True); time.sleep(60); continue
-        brain.book = title
+        brain.book = title; brain.source = f"book:{title}"
         ids = [sym_id(c) for c in text]
         pos = brain.offset % max(1, len(ids) - chunk - 2) if brain.offset else 0
         while pos + chunk < len(ids):
@@ -245,6 +432,7 @@ def learner():
     for k,b in enumerate(BRAINS):
         threading.Thread(target=learner_one,args=(b,k),daemon=True).start()
     threading.Thread(target=peer_pinger, daemon=True).start()
+    threading.Thread(target=feed_learner, daemon=True).start()
     committer()
 
 class H(BaseHTTPRequestHandler):
@@ -260,9 +448,11 @@ class H(BaseHTTPRequestHandler):
         from urllib.parse import urlparse, parse_qs
         u = urlparse(self.path); q = parse_qs(u.query)
         if u.path == "/health":
-            self.send_json({"ok": True, "steps": total_steps(), "reservoirs": len(BRAINS), "quantum": "qpair+qborn", "dim": DIM, "books": [b.book for b in BRAINS]})
+            fs = feed_summary()
+            self.send_json({"ok": True, "steps": total_steps(), "reservoirs": len(BRAINS), "quantum": "qpair+qborn", "dim": DIM, "books": [b.book for b in BRAINS], "book_count": len(BOOKS), "sources": [b.source for b in BRAINS], "feed_items_learned": fs["items_learned"], "feed_polls": fs["polls"], "feeds": fs["feeds"]})
         elif u.path == "/state":
-            st={"reservoirs":len(BRAINS),"steps":total_steps(),
+            st={"reservoirs":len(BRAINS),"steps":total_steps(),"feed":feed_summary(),
+            "book_count":len(BOOKS),"feed_licences":{f[0]:f[2] for f in FEEDS},
             "brains":[{k:v for k,v in b.state().items() if k!="W"} for b in BRAINS]}
             self.send_json(st)
         elif u.path in ("/predict", "/generate"):
