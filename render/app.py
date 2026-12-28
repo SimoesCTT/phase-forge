@@ -300,7 +300,7 @@ def fetch_book(gid):
     if m: text = text[:m.start()]
     return text
 
-def learn_text(brain, text, label, chunk=2000, pause=0.05, priority=False):
+def learn_text(brain, text, label, chunk=250, pause=0.02, priority=False):
     """Learn a bounded text in small chunks, yielding the CPU between
     chunks so HTTP and the book threads are not starved on 0.1 CPU."""
     ids = [sym_id(c) for c in text]
@@ -482,7 +482,7 @@ def feed_learner():
         time.sleep(poll)
 
 def learner_one(brain, start_book):
-    chunk = min(1000, int(os.environ.get("LEARN_CHUNK", "1000")))
+    chunk = min(250, int(os.environ.get("LEARN_CHUNK", "250")))
     bi = start_book + INSTANCE_SHIFT
     while True:
         gid, title = BOOKS[bi % len(BOOKS)]; bi += len(BRAINS)
@@ -504,7 +504,10 @@ def learner_one(brain, start_book):
 
 def committer():
     commit_every = int(os.environ.get("COMMIT_EVERY_SEC", "900"))
-    time.sleep(30)  # commit soon after wake: pushes/restarts must not lose learning
+    # A state commit pushes to main, which redeploys both Render
+    # services. Committing 30s after wake therefore looped restarts
+    # and feed items never finished. First commit waits a full cycle.
+    BRAIN.last_commit = time.time()
     while True:
         if time.time() - BRAIN.last_commit >= commit_every: commit_state()
         time.sleep(60)
