@@ -90,3 +90,39 @@ vary — OpenAlex's CC-BY filter is the clean equivalent. Same dedupe,
 budget, priority and robots rules as the RSS feeds.
 
 Plus **Europe PMC CC-BY AI/ML papers** (open-access + `LICENSE:"cc by"` filter, titles + abstracts) as a second paper source.
+
+## Distillation teacher (2026-12-29)
+
+How it is set up — a teacher feeds dialogue all day, $0:
+
+1. **No-key teacher (live by default).** Every 10 minutes each Render
+   learner streams a small batch of licence-clean dialogue from the
+   Hugging Face datasets-server rows API (free, no key, no payment):
+   **Dolly-15k** (Databricks human instruction/response, CC BY-SA-3.0,
+   attribution: Databricks, Inc.) and **OpenAssistant oasst1** (human
+   dialogue, Apache-2.0; English, non-deleted, non-synthetic rows
+   only). Rows are formatted as `user:` / `assistant:` turns so the
+   student learns conversation shape, learned round-robin across the
+   four brains with feed priority, capped per cycle so books/feeds
+   are not starved. Offsets persist in the GitHub state commit; the
+   two Renders start at hostname-sharded rows. `/health` reports
+   `teacher_items_learned` / `teacher_chars_learned`; `/state` adds
+   offsets, cycles and errors.
+2. **Optional live free-model teacher.** Create a free OpenRouter
+   account (no card), make an API key, set it as `OPENROUTER_API_KEY`
+   in each Render service's Environment (never in code). The code
+   then asks a free model for one short teaching dialogue per hour
+   per instance (rotating topics), ≤48/day across both Renders —
+   under OpenRouter's 50/day `:free` cap. **No-payment guard in
+   code:** `TEACHER_MODEL` (default `openrouter/free`) must be
+   `openrouter/free` or end in `:free`; any paid model id is refused
+   before a request is made, and 402/429 just backs off.
+3. **Not Hugging Face hosted inference:** free HF accounts no longer
+   receive inference credits, so calling a hosted model there would
+   require buying credits — deliberately not wired. HF is used for
+   what is still free: the dialogue corpora above.
+
+Honest scope: this is text-level distillation — the student learns
+from the teacher's words by phase prediction, not from logits or
+weights. It teaches dialogue shape and vocabulary; it does not by
+itself make Phase Forge talk or reason.

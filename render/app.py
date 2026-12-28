@@ -21,6 +21,19 @@ Next-character prediction is not language understanding.
 Env: PORT (Render sets), GITHUB_TOKEN (optional, secret; enables
 state commits), LEARN_CHUNK, COMMIT_EVERY_SEC.
 Stdlib only. No spending, no API keys required to learn.
+
+Distillation teacher (2026-12-29): a teacher feeds dialogue all day.
+No-key default: licence-clean dialogue corpora streamed from the
+Hugging Face datasets-server (Dolly-15k CC BY-SA-3.0, OpenAssistant
+oasst1 Apache-2.0) — conversation shape, user:/assistant: turns.
+Optional live teacher: OPENROUTER_API_KEY (free account, no card)
+calls ONLY a `:free` model / the openrouter/free router, hourly per
+instance (<=48/day across both Renders, under the 50/day free cap);
+paid model ids are refused in code, 402/429 just backs off.
+Hugging Face hosted inference is deliberately NOT used: free
+accounts no longer get inference credits there, so it would bill.
+Honest scope: text-level distillation (teacher words), not logits
+or weights; the student still learns by phase prediction.
 """
 import base64, hashlib, html, json, math, os, re, threading, time, urllib.request
 import xml.etree.ElementTree as ET
@@ -215,6 +228,28 @@ def feed_summary():
                 "chars_learned": FEED["chars_learned"], "polls": FEED["polls"],
                 "last_poll_unix": FEED["last_poll_unix"], "errors": dict(FEED["errors"])}
 
+# Distillation teacher bookkeeping. Offsets/items persist in the GitHub
+# state commit; hostname sharding starts the two Renders at different
+# rows so they do not learn identical dialogue in lockstep.
+TEACHER = {"dolly_offset": INSTANCE_SHIFT % 15011,
+           "oasst_offset": INSTANCE_SHIFT % 84437,
+           "items_learned": 0, "chars_learned": 0, "cycles": 0,
+           "live_calls": 0, "live_items": 0, "last_unix": 0,
+           "errors": {}, "lock": threading.Lock()}
+def teacher_summary():
+    with TEACHER["lock"]:
+        return {"sources": ["Dolly-15k dialogue (CC BY-SA-3.0, Hugging Face)",
+                            "OpenAssistant oasst1 dialogue (Apache-2.0, Hugging Face)",
+                            "OpenRouter :free live teacher (only if OPENROUTER_API_KEY set)"],
+                "items_learned": TEACHER["items_learned"],
+                "chars_learned": TEACHER["chars_learned"],
+                "cycles": TEACHER["cycles"], "live_calls": TEACHER["live_calls"],
+                "live_items": TEACHER["live_items"],
+                "live_configured": bool(os.environ.get("OPENROUTER_API_KEY")),
+                "dolly_offset": TEACHER["dolly_offset"],
+                "oasst_offset": TEACHER["oasst_offset"],
+                "last_unix": TEACHER["last_unix"], "errors": dict(TEACHER["errors"])}
+
 def gh(method, path, payload=None):
     tok = os.environ.get("GITHUB_TOKEN", "")
     if not tok: return None
@@ -241,6 +276,15 @@ def load_state_from_github():
             with FEED["lock"]:
                 FEED["seen"] = set(st.get("feed_seen", [])[-4000:])
                 FEED["items_learned"] = int(st.get("feed_items_learned", 0))
+            t = st.get("teacher") or {}
+            with TEACHER["lock"]:
+                # Keep this instance's shard if no saved offset yet.
+                if t.get("dolly_offset") is not None:
+                    TEACHER["dolly_offset"] = int(t["dolly_offset"]) % 15011
+                if t.get("oasst_offset") is not None:
+                    TEACHER["oasst_offset"] = int(t["oasst_offset"]) % 84437
+                TEACHER["items_learned"] = int(t.get("items_learned", 0))
+                TEACHER["chars_learned"] = int(t.get("chars_learned", 0))
         print(f"resumed from GitHub state: steps={total_steps()}", flush=True)
     except Exception as e:
         print("no prior GitHub state (fresh brain):", e, flush=True)
@@ -252,8 +296,11 @@ def commit_state():
     cur = gh("GET", f"/repos/{REPO}/contents/{STATE_PATH}")
     with FEED["lock"]:
         seen = sorted(FEED["seen"])[-4000:]; items = FEED["items_learned"]
+    with TEACHER["lock"]:
+        teacher = {k: TEACHER[k] for k in
+                   ("dolly_offset", "oasst_offset", "items_learned", "chars_learned")}
     st={"reservoirs":len(BRAINS),"steps":total_steps(),"brains":[b.state() for b in BRAINS],
-        "feed_seen":seen,"feed_items_learned":items}
+        "feed_seen":seen,"feed_items_learned":items,"teacher":teacher}
     payload = {"message": "render: phase AI learned, state committed [skip ci]",
                "content": base64.b64encode(json.dumps(st).encode()).decode(),
                "branch": "main"}
@@ -481,6 +528,170 @@ def feed_learner():
                 FEED["seen"] = set(sorted(FEED["seen"])[-4000:])
         time.sleep(poll)
 
+def hf_rows(dataset, offset, length):
+    """Hugging Face datasets-server rows API: free, no key, no payment.
+    Only licence-clean dialogue corpora are ever requested here."""
+    from urllib.parse import quote as _q
+    url = (f"https://datasets-server.huggingface.co/rows?dataset={_q(dataset, safe='')}"
+           f"&config=default&split=train&offset={offset}&length={length}")
+    j = json.loads(fetch_text(url, timeout=45))
+    return [r["row"] for r in j.get("rows", [])], int(j.get("num_rows_total") or 0)
+
+TEACHER_TOPICS = [
+    "greeting a friend and asking how their day is going",
+    "explaining how rain forms, simply",
+    "helping someone fix a bicycle tyre",
+    "asking for directions in a new city",
+    "explaining what a computer program is",
+    "talking about cooking rice well",
+    "helping a student understand fractions",
+    "discussing the weather in Singapore",
+    "explaining why the moon changes shape",
+    "helping someone write a polite email",
+    "talking about football and cricket",
+    "explaining how to plant tomatoes",
+    "helping someone learn to code in Rust",
+    "discussing a good book and why it matters",
+    "explaining electricity to a child",
+    "planning a trip to the beach",
+    "helping someone fix a leaking tap",
+    "talking about music and learning an instrument",
+    "explaining what gravity does",
+    "helping someone save money each week",
+    "discussing history: how ships crossed oceans",
+    "explaining how vaccines train the body",
+    "helping someone choose a phone",
+    "talking about the stars and planets",
+]
+
+def openrouter_teacher():
+    """Optional live teacher. FREE ONLY, enforced here: the model id
+    must be openrouter/free or end in :free, anything else is refused
+    before any request, so this can never bill. No key -> no calls.
+    Returns dialogue text or None; 402/429/errors just back off."""
+    key = os.environ.get("OPENROUTER_API_KEY", "")
+    if not key:
+        return None
+    model = os.environ.get("TEACHER_MODEL", "openrouter/free")
+    if model != "openrouter/free" and not model.endswith(":free"):
+        with TEACHER["lock"]:
+            TEACHER["errors"]["openrouter"] = f"refused non-free model {model}"
+        print(f"[teacher] refused non-free model {model}", flush=True)
+        return None
+    topic = TEACHER_TOPICS[(int(time.time()) // 3600 + INSTANCE_SHIFT)
+                          % len(TEACHER_TOPICS)]
+    payload = {"model": model, "max_tokens": 400, "temperature": 0.8,
+               "messages": [
+                   {"role": "system", "content":
+                    "Write a short, natural teaching dialogue. Plain English, "
+                    "short sentences. Format exactly as alternating lines "
+                    "starting 'user:' and 'assistant:'. No preamble."},
+                   {"role": "user", "content":
+                    f"A dialogue about {topic}. Six to ten exchanges."}]}
+    req = urllib.request.Request(
+        "https://openrouter.ai/api/v1/chat/completions", method="POST",
+        data=json.dumps(payload).encode(),
+        headers={"Authorization": f"Bearer {key}",
+                 "Content-Type": "application/json",
+                 "User-Agent": "phase-forge-render (free teacher)"})
+    with TEACHER["lock"]:
+        TEACHER["live_calls"] += 1
+    try:
+        with urllib.request.urlopen(req, timeout=90) as r:
+            j = json.loads(r.read())
+        text = j["choices"][0]["message"]["content"].strip()
+        with TEACHER["lock"]:
+            TEACHER["errors"].pop("openrouter", None)
+        return text[:3000] if text else None
+    except Exception as e:  # 402 no credits / 429 free cap: stop, never pay
+        with TEACHER["lock"]:
+            TEACHER["errors"]["openrouter"] = str(e)[:120]
+        print(f"[teacher] openrouter free call failed, backing off: {e}", flush=True)
+        return None
+
+def teacher_learner():
+    """Distillation diet, all day while awake: every cycle pull a small
+    batch of licence-clean dialogue (Dolly + OpenAssistant) from the
+    Hugging Face datasets-server, format as user:/assistant: turns,
+    learn round-robin across brains with feed priority. Hourly, if a
+    free OpenRouter key is configured, one live-teacher dialogue joins
+    (2 instances x 24 = 48/day, under the 50/day :free cap)."""
+    every = int(os.environ.get("TEACHER_EVERY_SEC", "600"))
+    rows = int(os.environ.get("TEACHER_ROWS", "6"))
+    budget_max = int(os.environ.get("TEACHER_CHAR_BUDGET", "4500"))
+    time.sleep(45)  # let state/books/feeds settle first
+    turn = INSTANCE_SHIFT
+    last_live = 0.0
+    while True:
+        budget = budget_max
+        texts = []  # (label, text)
+        # Dolly-15k: human instruction/response, CC BY-SA-3.0.
+        try:
+            with TEACHER["lock"]:
+                off = TEACHER["dolly_offset"]
+            batch, total = hf_rows("databricks/databricks-dolly-15k", off, rows)
+            with TEACHER["lock"]:
+                TEACHER["dolly_offset"] = (off + max(1, len(batch))) % (total or 15011)
+                TEACHER["errors"].pop("dolly", None)
+            for r in batch:
+                q, a = (r.get("instruction") or "").strip(), (r.get("response") or "").strip()
+                if q and a:
+                    texts.append(("teacher:dolly",
+                                  f"\nuser: {q}\nassistant: {a}\n"[:1100]))
+        except Exception as e:
+            with TEACHER["lock"]:
+                TEACHER["errors"]["dolly"] = str(e)[:120]
+            print(f"[teacher] dolly failed: {e}", flush=True)
+        # OpenAssistant oasst1: human dialogue, Apache-2.0. English,
+        # not deleted, not synthetic; role becomes the turn label.
+        try:
+            with TEACHER["lock"]:
+                off = TEACHER["oasst_offset"]
+            # English rows cluster by conversation tree, so scan a
+            # wider window and keep the first `rows` English turns.
+            batch, total = hf_rows("OpenAssistant/oasst1", off, rows * 8)
+            with TEACHER["lock"]:
+                TEACHER["oasst_offset"] = (off + max(1, len(batch))) % (total or 84437)
+                TEACHER["errors"].pop("oasst", None)
+            kept = 0
+            for r in batch:
+                if kept >= rows:
+                    break
+                if (r.get("lang") != "en" or r.get("deleted")
+                        or r.get("synthetic") or r.get("review_result") is False):
+                    continue
+                body = (r.get("text") or "").strip()
+                if not body:
+                    continue
+                who = "user" if r.get("role") == "prompter" else "assistant"
+                texts.append(("teacher:oasst", f"\n{who}: {body}\n"[:1100]))
+                kept += 1
+        except Exception as e:
+            with TEACHER["lock"]:
+                TEACHER["errors"]["oasst"] = str(e)[:120]
+            print(f"[teacher] oasst failed: {e}", flush=True)
+        # Live free-model teacher, at most hourly per instance.
+        if time.time() - last_live >= 3600:
+            last_live = time.time()
+            live = openrouter_teacher()
+            if live:
+                texts.insert(0, ("teacher:openrouter-free", "\n" + live + "\n"))
+                with TEACHER["lock"]:
+                    TEACHER["live_items"] += 1
+        for label, text in texts:
+            if budget <= 0:
+                break
+            budget -= len(text)
+            brain = BRAINS[turn % len(BRAINS)]; turn += 1
+            n = learn_text(brain, text, label, priority=True)
+            with TEACHER["lock"]:
+                TEACHER["items_learned"] += 1; TEACHER["chars_learned"] += n
+            print(f"[teacher] {label} -> brain{brain.seed} "
+                  f"items={TEACHER['items_learned']} total={total_steps()}", flush=True)
+        with TEACHER["lock"]:
+            TEACHER["cycles"] += 1; TEACHER["last_unix"] = int(time.time())
+        time.sleep(every)
+
 def learner_one(brain, start_book):
     chunk = min(250, int(os.environ.get("LEARN_CHUNK", "250")))
     bi = start_book + INSTANCE_SHIFT
@@ -533,6 +744,7 @@ def learner():
         threading.Thread(target=learner_one,args=(b,k),daemon=True).start()
     threading.Thread(target=peer_pinger, daemon=True).start()
     threading.Thread(target=feed_learner, daemon=True).start()
+    threading.Thread(target=teacher_learner, daemon=True).start()
     committer()
 
 class H(BaseHTTPRequestHandler):
@@ -548,10 +760,10 @@ class H(BaseHTTPRequestHandler):
         from urllib.parse import urlparse, parse_qs
         u = urlparse(self.path); q = parse_qs(u.query)
         if u.path == "/health":
-            fs = feed_summary()
-            self.send_json({"ok": True, "steps": total_steps(), "reservoirs": len(BRAINS), "quantum": "qpair+qborn", "dim": DIM, "books": [b.book for b in BRAINS], "book_count": len(BOOKS), "sources": [b.source for b in BRAINS], "feed_items_learned": fs["items_learned"], "feed_polls": fs["polls"], "feeds": fs["feeds"]})
+            fs = feed_summary(); ts = teacher_summary()
+            self.send_json({"ok": True, "steps": total_steps(), "reservoirs": len(BRAINS), "quantum": "qpair+qborn", "dim": DIM, "books": [b.book for b in BRAINS], "book_count": len(BOOKS), "sources": [b.source for b in BRAINS], "feed_items_learned": fs["items_learned"], "feed_polls": fs["polls"], "feeds": fs["feeds"], "teacher_items_learned": ts["items_learned"], "teacher_chars_learned": ts["chars_learned"], "teacher_live_configured": ts["live_configured"], "teacher": ts["sources"]})
         elif u.path == "/state":
-            st={"reservoirs":len(BRAINS),"steps":total_steps(),"feed":feed_summary(),
+            st={"reservoirs":len(BRAINS),"steps":total_steps(),"feed":feed_summary(),"teacher":teacher_summary(),
             "book_count":len(BOOKS),"feed_licences":{**{f[0]:f[2] for f in FEEDS}, **dict(EXTRA_SOURCES)},
             "brains":[{k:v for k,v in b.state().items() if k!="W"} for b in BRAINS]}
             self.send_json(st)

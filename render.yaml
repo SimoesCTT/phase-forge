@@ -18,3 +18,12 @@ services:
         value: "5000"
       - key: COMMIT_EVERY_SEC
         value: "900"
+      # Optional live distillation teacher: free OpenRouter account key
+      # (no card). Code refuses any model that is not :free, so this
+      # can never bill. Unset = licence-clean HF dialogue corpora only.
+      - key: OPENROUTER_API_KEY
+        sync: false
+      - key: TEACHER_MODEL
+        value: "openrouter/free"
+      - key: TEACHER_EVERY_SEC
+        value: "600"
