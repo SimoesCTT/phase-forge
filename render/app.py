@@ -111,7 +111,7 @@ class Brain:
                 "weights_sha256": hashlib.sha256(
                     json.dumps([[round(x, 5) for x in r] for r in self.W]).encode()
                 ).hexdigest()[:16],
-                "W": [[round(x, 5) for x in r] for r in self.W],
+                "W": [[round(x, 4) for x in r] for r in self.W],
                 "note": "Phase Forge Render learner: 128 phasors, NLMS readout, "
                         "public-domain literature. GitHub is its memory."}
     def load(self, st):
@@ -138,7 +138,7 @@ def gh(method, path, payload=None):
         headers={"Authorization": f"Bearer {tok}", "Accept": "application/vnd.github+json",
                  "User-Agent": "phase-forge-render"})
     try:
-        with urllib.request.urlopen(req, timeout=30) as r:
+        with urllib.request.urlopen(req, timeout=60) as r:
             return json.loads(r.read() or b"{}")
     except Exception as e:
         print("github", method, path, "failed:", e, flush=True); return None
