@@ -161,7 +161,7 @@ def commit_state():
         print("GITHUB_TOKEN unset: state kept in memory only this wake", flush=True)
         return False
     cur = gh("GET", f"/repos/{REPO}/contents/{STATE_PATH}")
-    with BRAIN.lock: st = BRAIN.state()
+    st={"reservoirs":len(BRAINS),"steps":total_steps(),"brains":[b.state() for b in BRAINS]}
     payload = {"message": "render: phase AI learned, state committed [skip ci]",
                "content": base64.b64encode(json.dumps(st).encode()).decode(),
                "branch": "main"}
