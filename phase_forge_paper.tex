@@ -1,144 +1,80 @@
 \documentclass[11pt,a4paper]{article}
 \usepackage[utf8]{inputenc}
-\usepackage{amsmath,amssymb,amsfonts,amsthm}
-\usepackage{booktabs}
-\usepackage{geometry}
-\usepackage{hyperref}
-\usepackage{microtype}
-\usepackage{listings}
-\usepackage{xcolor}
-
+\usepackage{amsmath,amssymb,booktabs,geometry,hyperref,microtype,xcolor}
 \geometry{margin=1in}
-
-\newtheorem{definition}{Definition}
-\newtheorem{theorem}{Theorem}
-\newtheorem{lemma}{Lemma}
-
-\lstset{
-  basicstyle=\ttfamily\small,
-  breaklines=true,
-  frame=single,
-  backgroundcolor=\color{gray!5},
-  keywordstyle=\color{blue},
-  commentstyle=\color{green!60!black}
-}
-
-\title{\textbf{Phase-Forge: A 100\% Pure-Rust, Zero-FFI Phase-Domain Machine Learning and Real-Time Telemetry Analytics Ecosystem (Comprehensive Technical Monograph)}}
-\author{A. Sim\~{o}es \\ \texttt{SimoesCTT / OLYSSIPO}}
-\date{November 2026}
-
+\definecolor{gold}{RGB}{184,134,11}
+\title{\textbf{\color{gold}Phase Forge: AI Without a Warehouse of GPUs}\\
+\large A Flagship Phase-Based AI System --- Symbols, Phases, and Online Learning on an Ordinary CPU}
+\author{Americo Simoes \\ \texttt{SimoesCTT / OLYSSIPO}}
+\date{29 December 2026 (upgraded edition)}
 \begin{document}
-
 \maketitle
-
 \begin{abstract}
-Traditional neural networks operate exclusively within real-valued vector spaces $\mathbb{R}^n$, treating time-series telemetry, high-frequency signals, and quantum circuit compilation metrics as static magnitudes while discarding essential phase relationships. In oscillatory physics, harmonic analysis, and systems engineering, this discards critical temporal and structural degrees of freedom. We introduce \textbf{Phase-Forge}, a 100\% pure-Rust, zero-FFI ecosystem designed for phase-domain machine learning and real-time streaming telemetry analytics. Phase-Forge models signals as complex-valued trajectories on Riemannian manifolds ($z = r e^{i\theta}$). This paper details the foundational mathematics of polar complex tensors, non-analytic Wirtinger backpropagation across complex gradient fields, phase-preserving ModReLU activations, sliding-window Phase Locking Value (PLV) anomaly detection, and end-to-end Fedora Linux RPM packaging via Copr.
+Phase Forge is Americo Simoes' flagship phase-AI project. It is no longer
+a store product: it has been pulled from Payhip, itch.io and every other
+download store, and it is not for sale in any store. Conventional AI stores
+intelligence in billions of real-valued weights trained in warehouses of
+GPUs. A real brain works in phases: oscillations, synchrony, phase
+relationships. Phase Forge asks whether intelligence can live in
+\textbf{phase} instead of bits --- a reservoir of coupled complex
+oscillators ($z = r e^{i\theta}$) that ingest a stream, synchronise to it,
+and learn online on an ordinary CPU. No GPU, no giant training run, almost
+no rent: GitHub Actions is its heartbeat, Render (free tier) is its body,
+and the GitHub repository is its memory --- learned state is committed back
+there. Live: \url{https://simoesctt.github.io/phase-forge/} and
+\url{https://phase-forge.onrender.com}.
 \end{abstract}
-
-\section{Introduction and Motivation}
-Real-valued neural networks dominate modern machine learning but suffer from fundamental geometric limitations when applied to oscillatory, wave-form, or phase-coupled data streams. Standard activation functions (such as ReLU) destroy phase angle information by clamping negative values or operating solely on scalar magnitudes. 
-
-Phase-Forge addresses this limitation by reformulating machine learning primitives in the complex domain $\mathbb{C}$. By preserving both amplitude ($r$) and phase ($\theta$), Phase-Forge enables neural networks to reason natively about harmonic resonance, quantum circuit compilation metrics, audio phase-space processing, and real-time system scheduler jitter. Furthermore, implemented entirely in Rust with zero foreign function interface (FFI) overhead, Phase-Forge provides deterministic memory safety, zero-cost abstractions, and high-performance execution suitable for edge telemetry nodes and kernel-adjacent bridges.
-
-\section{Riemannian Manifolds and Complex Polar Tensors}
-In Phase-Forge, every state vector element $z \in \mathbb{C}$ maintains its Cartesian and polar representations concurrently:
-\begin{equation}
-z = x + iy = r e^{i\theta}
-\end{equation}
-where $r = |z| = \sqrt{x^2 + y^2}$ represents the magnitude (e.g., CPU load or signal amplitude) and $\theta = \arg(z) = \operatorname{atan2}(y, x)$ represents the phase angle (e.g., scheduler jitter or temporal offset). 
-
-\begin{definition}[Phase Tensor Space]
-A Phase Tensor $\mathcal{Z}$ of rank $N$ is defined over a Riemannian complex manifold $\mathcal{M} \subset \mathbb{C}^N$ equipped with a Hermitian inner product $\langle u, v \rangle = u^\dagger v$.
-\end{definition}
-
-Linear transformations in the complex domain apply complex weight matrices $W = A + iB$ to input vectors $z$:
-\begin{equation}
-z_{\text{out}} = W z = (A + iB)(x + iy) = (Ax - By) + i(Ay + Bx)
-\end{equation}
-This operation geometrically rotates incoming phase trajectories rather than merely scaling amplitudes.
-
-\section{Non-Analytic Wirtinger Calculus and Autodiff}
-Because complex-valued cost functions are generally non-analytic (not holomorphic) with respect to complex variables, standard complex differentiation fails. Phase-Forge utilizes **Wirtinger calculus** via the \texttt{phase-autodiff} crate. 
-
-\begin{definition}[Wirtinger Derivatives]
-For a real-valued loss function $\mathcal{L}(z, \bar{z})$ of a complex variable $z = x + iy$, the formal derivative operators with respect to $z$ and its complex conjugate $\bar{z}$ are defined as:
-\begin{equation}
-\frac{\partial}{\partial z} = \frac{1}{2} \left( \frac{\partial}{\partial x} - i \frac{\partial}{\partial y} \right), \quad \frac{\partial}{\partial \bar{z}} = \frac{1}{2} \left( \frac{\partial}{\partial x} + i \frac{\partial}{\partial y} \right)
-\end{equation}
-\end{definition}
-
-Gradient descent parameter updates follow the conjugate gradient descent rule on complex manifolds:
-\begin{equation}
-z_{t+1} = z_t - \eta \frac{\partial \mathcal{L}}{\partial \bar{z}}
-\end{equation}
-
-\section{Phase-Preserving ModReLU Activations}
-Standard activation functions distort phase angles. Phase-Forge implements \textbf{ModReLU}, which scales the magnitude of a complex number while leaving its instantaneous phase angle $\theta$ invariant:
-\begin{equation}
-\sigma_{\text{mod}}(z) = \max\left(0, 1 + \frac{b}{|z|}\right) z = \begin{cases} 
-\left(1 + \frac{b}{|z|}\right) z & \text{if } |z| + b > 0 \\ 
-0 & \text{if } |z| + b \le 0 
-\end{cases}
-\end{equation}
-where $b \in \mathbb{R}$ is a learnable real-valued bias term. When $|z| + b \le 0$, the output collapses to zero; otherwise, the phase $\theta$ is perfectly preserved.
-
-\section{Streaming Phase Locking Value (PLV) Anomaly Detection}
-To detect sudden system turbulence or desynchronization in real time without lagging behind moving averages, Phase-Forge computes the sliding-window **Phase Locking Value (PLV)**:
-\begin{equation}
-\text{PLV} = \left| \frac{1}{N} \sum_{n=1}^{N} e^{i(\theta_{\text{pred}, n} - \theta_{\text{target}, n})} \right|
-\end{equation}
-A PLV approaching $1.0$ indicates strong phase coherence and system stability, whereas a drop toward $0.0$ flags immediate structural anomalies or scheduler stutters.
-
-\section{Ecosystem Crate Architecture}
-The Phase-Forge workspace is organized into six highly decoupled, zero-FFI Rust crates:
-
-\begin{table}[h]
-\centering
-\begin{tabular}{llp{7.5cm}}
-\toprule
-\textbf{Crate Name} & \textbf{Type} & \textbf{Core Responsibility} \\
-\midrule
-\texttt{phase-core} & Library & Complex tensor primitives, polar/Cartesian dual-representation. \\
-\texttt{phase-autodiff} & Library & Wirtinger calculus graph and conjugate gradient updates. \\
-\texttt{phase-layers} & Library & ModReLU activation functions and complex linear rotation weights. \\
-\texttt{phase-infer} & Library & Real-time sliding-window PLV anomaly detection engine. \\
-\texttt{phase-bridge} & Binary & Stdin JSONL telemetry parser connecting \texttt{chronos-pulse} metrics. \\
-\texttt{phase-train} & Binary & Multi-epoch optimization training loop on historical logs. \\
-\bottomrule
-\end{tabular}
-\caption{Phase-Forge Workspace Crate Breakdown}
-\label{tab:crates}
-\end{table}
-
-\section{Real-Time Telemetry Pipeline and Implementation}
-The \texttt{phase-bridge} binary ingests streaming JSONL records from system telemetry producers such as \texttt{chronos-pulse}. Each incoming record containing CPU load and scheduler jitter is mapped into a complex phase tensor:
-\begin{equation}
-z_{\text{input}} = \text{CPU}_{\text{load}} \cdot e^{i (\text{Jitter}_{\text{ms}} \cdot 0.1)}
-\end{equation}
-
-Below is an excerpt illustrating the core complex forward pass and ModReLU application within the workspace:
-
-\begin{lstlisting}[language=Rust, caption={Complex Forward Pass and ModReLU in Phase-Forge}]
-use num_complex::Complex64;
-use ndarray::Array2;
-
-pub struct PhaseDense {
-    pub weights: Array2<Complex64>,
-    pub bias: Array2<Complex64>,
-}
-
-impl PhaseDense {
-    pub fn forward(&self, input: &Array2<Complex64>) -> Array2<Complex64> {
-        // Complex matrix multiplication rotating phase trajectories
-        input.dot(&self.weights) + &self.bias
-    }
-}
-\end{lstlisting}
-
-\section{Fedora Copr Distribution and RPM Packaging}
-To ensure seamless deployment across Fedora Linux workstations, Phase-Forge packages its binaries and library development subpackages (\texttt{rust-phase-core-devel}, \texttt{rust-phase-layers-devel}) into RPM spec files. These are compiled offline with vendored dependencies and distributed via the Copr repository \texttt{simoesctt/phase-forge}.
-
+\section{The Idea}
+Real-valued networks discard phase relationships. Phase Forge preserves
+amplitude ($r$) and phase ($\theta$) natively: $z = x + iy = r e^{i\theta}$.
+Linear maps $W = A + iB$ rotate phase trajectories rather than merely
+scaling magnitudes. Phase-preserving ModReLU scales magnitude while leaving
+phase invariant. Streaming phase-locking value (PLV) measures synchrony:
+near $1.0$ is coherence, a drop flags anomaly. Wirtinger calculus supplies
+conjugate gradients for non-analytic complex losses. These primitives,
+first built as a pure-Rust phase-domain ML and telemetry prototype, are the
+heritage and foundation of the flagship AI.
+\section{The Symbol--Phase Bridge}
+The missing piece, built 29 December 2026: something that turns symbols
+into phases, and phases into symbols. Every character --- and pair/trigram
+tokens --- owns a phasor pattern injected into a \textbf{512-oscillator}
+reservoir with phase-doubled ($z^2$) features. A ridge readout (closed
+form, CPU, no backprop, no GPU) decodes phase state back into the next
+symbol. Trained on 3.4 million characters of licence-clean literature
+(Project Gutenberg public-domain classics plus Americo's own modern books)
+and his Aegis documentation and Rust code. No pirated text.
+\section{Measured Results (29 December 2026)}
+Held-out Aegis text: \textbf{52.0\% next-character top-1, 76.6\% top-5}
+(trigram 41.8\%, 4-gram 53.4\%). Held-out literature:
+\textbf{44.0\% top-1, 76.9\% top-5} (trigram 37.0\%). Phase-pattern decode
+agrees 97.6\%. Trained readout embedded in the webpage: 215,110 int8
+weights. Signal core (64 phasors): Mackey--Glass NRMSE \textbf{0.0037}
+vs echo-state network 0.0247; Lorenz-x \textbf{0.0160} vs 0.0447;
+NARMA-10 \textbf{0.4113} vs 0.5231; synthetic anomaly detection 93.6\%
+at 4.9\% false positives; $\approx$4.8 million steps/sec; oscillator
+state 1,024 bytes. Scaling so far pays: 128 oscillators 36.2\%
+validation to 512 + $z^2$ + tokens 50.1\%. Generation is still honest
+gibberish with real word fragments: letter rhythms, not meaning. It
+cannot talk or code --- yet. No AGI claim is made.
+\section{Alive: Render Learns, GitHub Remembers}
+Four reservoirs learn four books in parallel on Render (free tier), each
+in a different phase key; prediction merges their readouts. Render does
+the heavy lifting; GitHub keeps what was learned, committed by the service
+itself. An hourly GitHub Actions heartbeat learns online and commits its
+brain back; a keepalive workflow pings Render every 10 minutes.
+Repository: \url{https://github.com/SimoesCTT/phase-forge}.
+\section{Licence and Status}
+Phase Forge is a commercial AI system under the Phase Forge
+Source-Available Licence 1.0 (strengthened 29 December 2026). It is not
+open source and not MIT-licensed. Individual personal evaluation, research
+and education are open, including on Linux. Commercial use, AI
+training/deployment/distillation, redistribution, scraping/mirroring,
+app-store/model-hub listing, and Linux-distribution packaging (Fedora,
+Copr, openSUSE/OBS, Debian, Ubuntu, Arch/AUR) require prior written
+permission. Weights, codebooks and learned state are covered, not just
+code. Not sold through any store; no store listing grants rights.
+Commercial licences quote-first: amexsimoes@gmail.com.
 \section{Conclusion}
-Phase-Forge establishes a robust, high-performance paradigm for phase-domain machine learning in pure Rust. By abandoning real-valued limitations and embracing Riemannian complex trajectories, Phase-Forge provides unprecedented analytical precision for telemetry anomaly detection and harmonic systems.
-
+Phase, not bits. Measured daily against honest baselines; the numbers
+will decide. \copyright\ Americo Simoes / OLYSSIPO.
 \end{document}
