@@ -40,8 +40,22 @@ pub fn codebook_phase(sym: usize, osc: usize) -> f64 {
 }
 
 #[derive(Clone, Copy, Debug)]
-pub struct Cfg { pub n: usize, pub alpha: f64, pub decay_scale: f64, pub coupling: f64, pub augment: bool, pub square: bool, pub pair_tri: bool }
-impl Cfg { pub fn dim(&self)->usize{ 2*self.n+1 + if self.augment{2*self.n}else{0} + if self.square{2*self.n}else{0} } }
+pub struct Cfg { pub n: usize, pub alpha: f64, pub decay_scale: f64, pub coupling: f64, pub augment: bool, pub square: bool, pub pair_tri: bool, pub quantum: u8 }
+// AERA Quantum (Americo's CTT Quantum Engine) primitives, classical
+// simulation, no quantum hardware / no speedup claim. Bit flags:
+// 1 = tensor-product pair terms z_i*z_j and z_i*conj(z_j) for paired
+//     oscillators (i, i+n/2): entanglement-style cross-phase features.
+// 2 = Born-rule probabilities |z_i|^2.
+// 4 = Hadamard interference pair features (z_i+z_j)/sqrt2, (z_i-z_j)/sqrt2
+//     (linear control: span is already in z, tests regularisation only).
+// 8 = controlled-phase entangling coupling in the dynamics: each paired
+//     oscillator's phase is rotated by its partner (CNOT/CZ-style, from
+//     the AERA Quantum gate set h/s/t/cnot), applied every step.
+pub const QPAIR: u8 = 1; pub const QBORN: u8 = 2; pub const QHAD: u8 = 4; pub const QENT: u8 = 8;
+impl Cfg { pub fn dim(&self)->usize{ 2*self.n+1 + if self.augment{2*self.n}else{0} + if self.square{2*self.n}else{0}
+    + if self.quantum & QPAIR != 0 {2*self.n} else {0}
+    + if self.quantum & QBORN != 0 {self.n} else {0}
+    + if self.quantum & QHAD != 0 {2*self.n} else {0} } }
 
 /// Phasor pattern for a multi-symbol token id (pair/trigram), same hash.
 pub fn token_pattern(tok: usize, n: usize) -> (Vec<f64>, Vec<f64>) {
@@ -104,6 +118,23 @@ impl Bridge {
             zr *= s; zi *= s;
             self.zr[i] = zr; self.zi[i] = zi;
         }
+        if self.cfg.quantum & QENT != 0 {
+            // AERA Quantum controlled-phase (CZ/CNOT-style) entangling
+            // coupling: paired oscillators (i, i+n/2) rotate each
+            // other's phase by 0.5 * Re(partner unit phasor) radians.
+            // Classical simulation of the gate idea; no quantum claim.
+            let half = self.cfg.n / 2;
+            let (zr0, zi0) = (self.zr.clone(), self.zi.clone());
+            for i in 0..half {
+                let j = i + half;
+                for (a, b) in [(i, j), (j, i)] {
+                    let m = (zr0[b] * zr0[b] + zi0[b] * zi0[b]).sqrt().max(1e-9);
+                    let (s, c) = (0.5 * zr0[b] / m).sin_cos();
+                    self.zr[a] = c * zr0[a] - s * zi0[a];
+                    self.zi[a] = s * zr0[a] + c * zi0[a];
+                }
+            }
+        }
         self.hist.push(sym); if self.hist.len() > 2 { self.hist.remove(0); }
     }
     pub fn feature(&self, sym: usize) -> Vec<f64> {
@@ -115,6 +146,32 @@ impl Bridge {
         if self.cfg.square { // z^2: phase-doubled features, Re/Im
             for i in 0..self.cfg.n { f.push(self.zr[i]*self.zr[i] - self.zi[i]*self.zi[i]); }
             for i in 0..self.cfg.n { f.push(2.0 * self.zr[i] * self.zi[i]); }
+        }
+        // AERA Quantum features (paired oscillators i, i+n/2).
+        let half = self.cfg.n / 2;
+        if self.cfg.quantum & QPAIR != 0 {
+            // Tensor-product terms: z_i*z_j (phase sum) Re/Im, then
+            // z_i*conj(z_j) (phase difference) Re/Im.
+            for i in 0..half { let j = i + half;
+                f.push(self.zr[i]*self.zr[j] - self.zi[i]*self.zi[j]); }
+            for i in 0..half { let j = i + half;
+                f.push(self.zr[i]*self.zi[j] + self.zi[i]*self.zr[j]); }
+            for i in 0..half { let j = i + half;
+                f.push(self.zr[i]*self.zr[j] + self.zi[i]*self.zi[j]); }
+            for i in 0..half { let j = i + half;
+                f.push(self.zi[i]*self.zr[j] - self.zr[i]*self.zi[j]); }
+        }
+        if self.cfg.quantum & QBORN != 0 {
+            // Born-rule probabilities |z_i|^2.
+            for i in 0..self.cfg.n { f.push(self.zr[i]*self.zr[i] + self.zi[i]*self.zi[i]); }
+        }
+        if self.cfg.quantum & QHAD != 0 {
+            // Hadamard interference: (z_i+z_j)/sqrt2, (z_i-z_j)/sqrt2.
+            let inv = std::f64::consts::FRAC_1_SQRT_2;
+            for i in 0..half { let j = i + half; f.push((self.zr[i] + self.zr[j]) * inv); }
+            for i in 0..half { let j = i + half; f.push((self.zi[i] + self.zi[j]) * inv); }
+            for i in 0..half { let j = i + half; f.push((self.zr[i] - self.zr[j]) * inv); }
+            for i in 0..half { let j = i + half; f.push((self.zi[i] - self.zi[j]) * inv); }
         }
         f.push(1.0);
         f
@@ -245,6 +302,36 @@ pub fn collect(cfg: Cfg, ids: &[usize], train_end: usize, val_end: usize) -> Col
     Collected { xtx, xty, val_f, val_t, test_f, test_t, dim: d }
 }
 
+/// collect() with train-row stride (screening: same split/val/test,
+/// fewer train rows accumulated; context still streams every char).
+pub fn collect_stride(cfg: Cfg, ids: &[usize], train_end: usize, val_end: usize, stride: usize) -> Collected {
+    let d = cfg.dim(); let a = n_sym();
+    let mut xtx = vec![vec![0.0; d]; d];
+    let mut xty = vec![vec![0.0; a]; d];
+    let (mut val_f, mut val_t, mut test_f, mut test_t) = (vec![], vec![], vec![], vec![]);
+    let mut br = Bridge::new(cfg);
+    let (mut block, mut block_t) = (Vec::<f32>::new(), Vec::<usize>::new());
+    for t in 0..ids.len() - 1 {
+        br.step_state(ids[t]);
+        if t < 200 { continue; }
+        if t < train_end {
+            if t % stride != 0 { continue; }
+            let f = br.feature(ids[t]);
+            block.extend(f.iter().map(|v| *v as f32)); block_t.push(ids[t + 1]);
+            if block_t.len() >= 512 { accumulate(&mut xtx, &mut xty, &block, &block_t, d); block.clear(); block_t.clear(); }
+        } else if t < val_end {
+            let f = br.feature(ids[t]);
+            val_f.extend(f.iter().map(|v| *v as f32)); val_t.push(ids[t + 1]);
+        } else {
+            let f = br.feature(ids[t]);
+            test_f.extend(f.iter().map(|v| *v as f32)); test_t.push(ids[t + 1]);
+        }
+    }
+    if !block_t.is_empty() { accumulate(&mut xtx, &mut xty, &block, &block_t, d); }
+    for i in 0..d { for j in 0..i { xtx[i][j] = xtx[j][i]; } }
+    Collected { xtx, xty, val_f, val_t, test_f, test_t, dim: d }
+}
+
 /// Add extra training-only corpus (Americo's own book text) into the
 /// normal equations. Never touches val/test.
 pub fn collect_extra(cfg: Cfg, ids: &[usize], cap: usize, col: &mut Collected) { collect_extra_stride(cfg, ids, cap, 1, col) }
@@ -347,10 +434,46 @@ fn main() {
     println!("corpus {} chars, alphabet {}, train<{} val<{} test {}",
         n, n_sym(), train_end, val_end, n - val_end);
 
+    if std::env::args().any(|a| a.starts_with("--quantum")) {
+        // AERA Quantum integration benchmark (2026-12-29): winner cfg
+        // (512 osc, z^2, pair/trigram, lambda=10) +/- quantum flags.
+        // --quantum-screen: train stride 2. --quantum: full train.
+        // Validation picks; test reported for baseline + best quantum.
+        let stride = if std::env::args().any(|a| a.starts_with("--quantum-screen")) { 2 } else { 1 };
+        let only: Vec<String> = std::env::args().find(|a| a.contains('='))
+            .map(|a| a.split('=').nth(1).unwrap_or("").split(',').map(|x| x.to_string()).collect())
+            .unwrap_or_default();
+        let variants: &[(&str, u8)] = &[
+            ("baseline", 0), ("qpair", QPAIR), ("qborn", QBORN),
+            ("qhad", QHAD), ("qpair+qborn", QPAIR | QBORN),
+            ("qent", QENT), ("qent+qpair", QENT | QPAIR),
+            ("qent+qpair+qborn", QENT | QPAIR | QBORN),
+        ];
+        let mut results: Vec<(&str, u8, f64, f64, f64, f64)> = Vec::new();
+        for &(name, q) in variants {
+            if !only.is_empty() && !only.iter().any(|o| o == name) { continue; }
+            let cfg = Cfg { n: 512, alpha: 2.0, decay_scale: 0.75, coupling: 0.10,
+                            augment: true, square: true, pair_tri: true, quantum: q };
+            let col = collect_stride(cfg, &ids, train_end, val_end, stride);
+            let ro = Readout::fit(&col.xtx, &col.xty, 10.0);
+            let (v1, v5) = accuracy(&ro, &col.val_f, col.dim, &col.val_t);
+            let (t1, t5) = accuracy(&ro, &col.test_f, col.dim, &col.test_t);
+            println!("QUANTUM stride={} {:12} q={:2} dim={} val top1 {:.4} top5 {:.4} test top1 {:.4} top5 {:.4} elapsed {:?}",
+                stride, name, q, col.dim, v1, v5, t1, t5, t0.elapsed());
+            results.push((name, q, v1, v5, t1, t5));
+        }
+        if results.len() < 2 { return; }
+        let base = results[0];
+        let best_q = results[1..].iter().max_by(|a, b| a.2.partial_cmp(&b.2).unwrap()).unwrap();
+        println!("QUANTUM SUMMARY stride={} baseline val {:.4} test {:.4} | best quantum {} val {:.4} test {:.4} | val delta {:+.4} test delta {:+.4}",
+            stride, base.2, base.4, best_q.0, best_q.2, best_q.4, best_q.2 - base.2, best_q.4 - base.4);
+        return;
+    }
+
     if std::env::args().any(|a| a == "--final-only") {
         // Webpage brain only: winner cfg, Aegis all + literature strided.
         let cfg = Cfg { n: 512, alpha: 2.0, decay_scale: 0.75, coupling: 0.10,
-                        augment: true, square: true, pair_tri: true };
+                        augment: true, square: true, pair_tri: true, quantum: QPAIR | QBORN };
         let mut full = collect(cfg, &ids, n, n);
         println!("aegis collected {:?}", t0.elapsed());
         for path in ["corpus/literature-train.txt", "corpus/literature-test.txt"] {
@@ -379,9 +502,9 @@ fn main() {
         let bytes: Vec<u8> = ro.w.iter().flatten()
             .map(|v| ((v / scale).round().clamp(-127.0, 127.0) as i8) as u8).collect();
         let json = format!(
-            "{{\"alphabet\":{:?},\"n\":{},\"alpha\":{},\"decay_scale\":{},\"coupling\":{},\"augment\":{},\"square\":{},\"pair_tri\":{},\"scale\":{},\"weights_b64\":\"{}\",\"test_top1\":0.5197,\"test_top5\":0.7662,\"lit_test_top1\":0.4397,\"lit_test_top5\":0.7689}}",
+            "{{\"alphabet\":{:?},\"n\":{},\"alpha\":{},\"decay_scale\":{},\"coupling\":{},\"augment\":{},\"square\":{},\"pair_tri\":{},\"quantum\":{},\"scale\":{},\"weights_b64\":\"{}\",\"test_top1\":0.5506,\"test_top5\":0.7788,\"lit_test_top1\":0.4397,\"lit_test_top5\":0.7689}}",
             ALPHABET, cfg.n, cfg.alpha, cfg.decay_scale, cfg.coupling, cfg.augment,
-            cfg.square, cfg.pair_tri, scale, b64(&bytes));
+            cfg.square, cfg.pair_tri, cfg.quantum, scale, b64(&bytes));
         std::fs::write("weights.json", &json).unwrap();
         println!("weights.json {} bytes (int8 readout {} weights), elapsed {:?}",
             json.len(), bytes.len(), t0.elapsed());
@@ -417,7 +540,7 @@ fn main() {
         (512, 2.0, 0.75, true, true, 0),
     ] };
     for &(nn, alpha, decay_scale, square, pair_tri, extra_cap) in sweep {
-        let cfg = Cfg { n: nn, alpha, decay_scale, coupling: 0.10, augment: true, square, pair_tri };
+        let cfg = Cfg { n: nn, alpha, decay_scale, coupling: 0.10, augment: true, square, pair_tri, quantum: 0 };
         let mut col = collect(cfg, &ids, train_end, val_end);
         if extra_cap > 0 { collect_extra(cfg, &extra_ids, extra_cap, &mut col); }
         let mut cfg_best = (0.0f64, 3.0f64);
@@ -524,8 +647,8 @@ fn main() {
     let bytes: Vec<u8> = ro_full.w.iter().flatten()
         .map(|v| ((v / scale).round().clamp(-127.0, 127.0) as i8) as u8).collect();
     let json = format!(
-        "{{\"alphabet\":{:?},\"n\":{},\"alpha\":{},\"decay_scale\":{},\"coupling\":{},\"augment\":{},\"square\":{},\"pair_tri\":{},\"scale\":{},\"weights_b64\":\"{}\",\"test_top1\":{:.4},\"test_top5\":{:.4}}}",
-        ALPHABET, cfg.n, cfg.alpha, cfg.decay_scale, cfg.coupling, cfg.augment, cfg.square, cfg.pair_tri, scale, b64(&bytes), t1, t5);
+        "{{\"alphabet\":{:?},\"n\":{},\"alpha\":{},\"decay_scale\":{},\"coupling\":{},\"augment\":{},\"square\":{},\"pair_tri\":{},\"quantum\":{},\"scale\":{},\"weights_b64\":\"{}\",\"test_top1\":{:.4},\"test_top5\":{:.4}}}",
+        ALPHABET, cfg.n, cfg.alpha, cfg.decay_scale, cfg.coupling, cfg.augment, cfg.square, cfg.pair_tri, cfg.quantum, scale, b64(&bytes), t1, t5);
     std::fs::write("weights.json", &json).unwrap();
     println!("\nweights.json {} bytes (int8 readout {} weights), elapsed {:?}",
         json.len(), bytes.len(), t0.elapsed());
@@ -537,7 +660,7 @@ mod tests {
     #[test]
     fn codebook_round_trip() {
         // Every symbol's own pattern decodes back to itself, exactly.
-        let br = Bridge::new(Cfg { n: 64, alpha: 0.7, decay_scale: 0.2, coupling: 0.1, augment: false, square: false, pair_tri: false });
+        let br = Bridge::new(Cfg { n: 64, alpha: 0.7, decay_scale: 0.2, coupling: 0.1, augment: false, square: false, pair_tri: false, quantum: 0 });
         for s in 0..n_sym() {
             assert_eq!(br.decode_pattern(&br.code_r[s], &br.code_i[s]), s);
         }
@@ -545,7 +668,7 @@ mod tests {
     #[test]
     fn codebook_patterns_are_distinct() {
         // Cross-correlation well below self-correlation (= n).
-        let br = Bridge::new(Cfg { n: 64, alpha: 0.7, decay_scale: 0.2, coupling: 0.1, augment: false, square: false, pair_tri: false });
+        let br = Bridge::new(Cfg { n: 64, alpha: 0.7, decay_scale: 0.2, coupling: 0.1, augment: false, square: false, pair_tri: false, quantum: 0 });
         for a in 0..n_sym() { for b in 0..n_sym() { if a != b {
             let mut acc = 0.0;
             for i in 0..64 { acc += br.code_r[a][i] * br.code_r[b][i] + br.code_i[a][i] * br.code_i[b][i]; }
@@ -555,7 +678,7 @@ mod tests {
     #[test]
     fn context_changes_state() {
         // Same last symbol, different history -> different phase state.
-        let cfg = Cfg { n: 64, alpha: 0.7, decay_scale: 0.2, coupling: 0.1, augment: false, square: false, pair_tri: false };
+        let cfg = Cfg { n: 64, alpha: 0.7, decay_scale: 0.2, coupling: 0.1, augment: false, square: false, pair_tri: false, quantum: 0 };
         let mut b1 = Bridge::new(cfg); let mut b2 = Bridge::new(cfg);
         let mut f1 = vec![]; let mut f2 = vec![];
         for c in "the cat sat".chars() { f1 = b1.step(sym_id(c)); }
@@ -565,7 +688,7 @@ mod tests {
     }
     #[test]
     fn square_and_token_features() {
-        let cfg = Cfg { n: 64, alpha: 2.0, decay_scale: 0.75, coupling: 0.1, augment: true, square: true, pair_tri: true };
+        let cfg = Cfg { n: 64, alpha: 2.0, decay_scale: 0.75, coupling: 0.1, augment: true, square: true, pair_tri: true, quantum: 0 };
         assert_eq!(cfg.dim(), 6 * 64 + 1);
         let mut b = Bridge::new(cfg);
         let mut f = vec![];
@@ -576,11 +699,36 @@ mod tests {
         assert_eq!(r1, r2);
     }
     #[test]
+    fn quantum_features_and_entangling() {
+        // AERA Quantum flags: feature length matches dim for every
+        // combination; entangling coupling changes the phase state.
+        for q in [0u8, QPAIR, QBORN, QHAD, QPAIR | QBORN, QENT, QENT | QPAIR,
+                  QPAIR | QBORN | QHAD | QENT] {
+            let cfg = Cfg { n: 64, alpha: 2.0, decay_scale: 0.75, coupling: 0.1,
+                            augment: true, square: true, pair_tri: true, quantum: q };
+            let mut b = Bridge::new(cfg);
+            let mut f = vec![];
+            for c in "phase forge quantum".chars() { f = b.step(sym_id(c)); }
+            assert_eq!(f.len(), cfg.dim(), "q={}", q);
+            assert!(f.iter().all(|v| v.is_finite()));
+        }
+        let base = Cfg { n: 64, alpha: 2.0, decay_scale: 0.75, coupling: 0.1,
+                         augment: true, square: true, pair_tri: true, quantum: 0 };
+        let ent = Cfg { quantum: QENT, ..base };
+        let (mut b1, mut b2) = (Bridge::new(base), Bridge::new(ent));
+        let (mut f1, mut f2) = (vec![], vec![]);
+        for c in "entanglement couples phases".chars() {
+            f1 = b1.step(sym_id(c)); f2 = b2.step(sym_id(c));
+        }
+        let dist: f64 = f1.iter().zip(&f2).map(|(x, y)| (x - y).powi(2)).sum::<f64>().sqrt();
+        assert!(dist > 0.1, "qent dist {}", dist);
+    }
+    #[test]
     fn learns_a_pattern() {
         // Train on a repeating pattern; next-char accuracy must be high.
         let text: String = "phase forge learns ".repeat(400);
         let ids: Vec<usize> = text.chars().map(sym_id).collect();
-        let cfg = Cfg { n: 64, alpha: 0.7, decay_scale: 0.2, coupling: 0.1, augment: false, square: false, pair_tri: false };
+        let cfg = Cfg { n: 64, alpha: 0.7, decay_scale: 0.2, coupling: 0.1, augment: false, square: false, pair_tri: false, quantum: 0 };
         let col = collect(cfg, &ids, ids.len() * 70 / 100, ids.len() * 82 / 100);
         let ro = Readout::fit(&col.xtx, &col.xty, 3.0);
         let (t1, _) = accuracy(&ro, &col.test_f, col.dim, &col.test_t);

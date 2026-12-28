@@ -33,3 +33,11 @@ readouts by mean score. State commits all four brains; old single-brain
 state loads into brain 0. Honest limit: Python threads share one CPU
 (GIL) and Render free is 0.1 CPU, so parallel means diversity/ensemble
 and 4x books in flight, not 4x wall-clock speed.
+
+## AERA Quantum qpair+qborn (2026-12-29)
+Each brain's readout now uses the same quantum features as the Rust
+bridge: tensor-product pair terms and Born-rule |z|² (640-dim readout,
+was 256). Old state migrates by zero-padding, so prior learning is
+preserved and the new features learn from zero. `/health` reports
+`"quantum": "qpair+qborn"`. Classical simulation of Americo's CTT
+Quantum Engine primitives; no quantum hardware or speedup claim.

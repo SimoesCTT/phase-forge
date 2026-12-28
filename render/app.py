@@ -4,6 +4,8 @@
 Render (free web service) is the body: while awake it continuously
 ingests licence-clean public-domain literature (Project Gutenberg),
 learns online (symbol -> phases -> symbol, NLMS readout only, CPU,
+AERA Quantum qpair+qborn features: tensor-product pair terms and
+Born-rule |z|^2, the measured winner in the Rust bridge),
 no GPU, no backprop), and periodically commits its learned state
 back to GitHub (SimoesCTT/phase-forge, render/state.json) — GitHub
 is its memory. On wake it reloads that state and resumes.
@@ -51,6 +53,7 @@ THETA = [math.exp(_lo + i / (N - 1) * (_hi - _lo)) for i in range(N)]
 COS_T = [math.cos(t) for t in THETA]; SIN_T = [math.sin(t) for t in THETA]
 DECAY = [min(0.995, max(0.5, 1.0 - DECAY_SCALE * t)) for t in THETA]
 GC, GS = 0.73736887808, 0.67549029426  # golden angle
+DIM = 2 * N + 2 * N + N  # z (2N) + qpair (2N) + qborn (N) = 640
 
 def sym_id(c):
     i = ALPHABET.find(c.lower())
@@ -68,11 +71,23 @@ class Brain:
         self.code_r=[[math.cos(codebook_phase(s,i)+shift) for i in range(N)] for s in range(NSYM)] if seed else CODE_R
         self.code_i=[[math.sin(codebook_phase(s,i)+shift) for i in range(N)] for s in range(NSYM)] if seed else CODE_I
         self.zr = [0.0] * N; self.zi = [0.0] * N
-        self.W = [[0.0] * (2 * N) for _ in range(NSYM)]  # readout
+        self.W = [[0.0] * DIM for _ in range(NSYM)]  # readout
         self.steps = 0; self.correct = 0; self.book = ""; self.offset = 0
         self.lock = threading.Lock(); self.last_commit = 0; self.commits = 0
     def features(self):
-        return self.zr + self.zi
+        # z, then AERA Quantum qpair (tensor-product pair terms for
+        # paired oscillators i, i+N/2: z_i*z_j and z_i*conj(z_j),
+        # phase sum/difference) and qborn (Born probabilities |z|^2).
+        # Same order as the Rust symbol bridge. Classical simulation
+        # of Americo's CTT Quantum Engine primitives; no quantum claim.
+        zr, zi, half = self.zr, self.zi, N // 2
+        f = zr + zi
+        f += [zr[i]*zr[i+half] - zi[i]*zi[i+half] for i in range(half)]
+        f += [zr[i]*zi[i+half] + zi[i]*zr[i+half] for i in range(half)]
+        f += [zr[i]*zr[i+half] + zi[i]*zi[i+half] for i in range(half)]
+        f += [zi[i]*zr[i+half] - zr[i]*zi[i+half] for i in range(half)]
+        f += [zr[i]*zr[i] + zi[i]*zi[i] for i in range(N)]
+        return f
     def step(self, sym):
         pr, pi = self.zr[:], self.zi[:]
         for i in range(N):
@@ -100,7 +115,7 @@ class Brain:
             err = target - sc[s]
             if abs(err) > 1e-9:
                 g = LR * err / norm; row = self.W[s]
-                for j in range(2 * N): row[j] += g * f[j]
+                for j in range(DIM): row[j] += g * f[j]
         self.step(sym); self.steps += 1
         return pred
     def state(self):
@@ -112,11 +127,15 @@ class Brain:
                     json.dumps([[round(x, 5) for x in r] for r in self.W]).encode()
                 ).hexdigest()[:16],
                 "W": [[round(x, 4) for x in r] for r in self.W],
-                "note": "Phase Forge Render learner: 128 phasors, NLMS readout, "
-                        "public-domain literature. GitHub is its memory."}
+                "quantum": "qpair+qborn", "dim": DIM,
+                "note": "Phase Forge Render learner: 128 phasors, AERA Quantum "
+                        "qpair+qborn features, NLMS readout, public-domain "
+                        "literature. GitHub is its memory."}
     def load(self, st):
         if st.get("W") and len(st["W"]) == NSYM:
-            self.W = [[float(x) for x in r] for r in st["W"]]
+            # Migrate old readout widths (pre-quantum 2N) by zero-padding:
+            # prior learning preserved, new quantum features start at 0.
+            self.W = [[float(x) for x in (list(r) + [0.0] * DIM)[:DIM]] for r in st["W"]]
             self.steps = int(st.get("steps", 0)); self.correct = int(st.get("correct", 0))
             self.offset = int(st.get("offset", 0)); self.commits = int(st.get("commits", 0))
 
@@ -223,7 +242,7 @@ class H(BaseHTTPRequestHandler):
         from urllib.parse import urlparse, parse_qs
         u = urlparse(self.path); q = parse_qs(u.query)
         if u.path == "/health":
-            self.send_json({"ok": True, "steps": total_steps(), "reservoirs": len(BRAINS), "books": [b.book for b in BRAINS]})
+            self.send_json({"ok": True, "steps": total_steps(), "reservoirs": len(BRAINS), "quantum": "qpair+qborn", "dim": DIM, "books": [b.book for b in BRAINS]})
         elif u.path == "/state":
             st={"reservoirs":len(BRAINS),"steps":total_steps(),
             "brains":[{k:v for k,v in b.state().items() if k!="W"} for b in BRAINS]}

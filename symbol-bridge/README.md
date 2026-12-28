@@ -12,15 +12,23 @@ Head start same night: bigger, stronger, fed real literature.
   patterns too, injected at 0.7 / 0.5 strength: multi-symbol tokens in
   phase space. The reservoir rotates, decays, hears its ring neighbour
   (golden-angle phase shift) and soft-clamps.
-- **Features:** reservoir phasors, the current symbol's pattern, and
-  **z² phase-doubled features** (the single biggest jump).
+- **Features:** reservoir phasors, the current symbol's pattern,
+  **z² phase-doubled features**, and **AERA Quantum qpair+qborn
+  features** (2026-12-29): tensor-product pair terms z_i·z_j and
+  z_i·conj(z_j) for paired oscillators (i, i+n/2) — phase sum and
+  difference, entanglement-style cross terms — plus Born-rule
+  probabilities |z_i|². From Americo's CTT Quantum Engine / AERA
+  Quantum gate set (h/s/t/cnot/Bell), classical simulation only:
+  no quantum hardware, no speedup claim. Hadamard interference
+  features measured as a null control; controlled-phase entangling
+  coupling in the dynamics is implemented (`QENT`) but mixed.
 - **Decode (phases -> symbol):** a ridge readout (closed form, CPU, no
   backprop, no GPU) scores all 70 symbols for "next character". A second
   decoder builds the predicted phasor pattern and reads the nearest
   codebook symbol back out of phase space — agrees with the readout
   97.6% of the time.
 
-Std-only Rust, zero dependencies, tests 5/5.
+Std-only Rust, zero dependencies, tests 6/6.
 
 ## Real material (licence-clean)
 
@@ -42,8 +50,9 @@ Aegis docs + Rust code, contiguous test slice (21,015 chars):
 |---|---|
 | 2-gram | 0.2960 |
 | 3-gram | 0.4179 |
-| **Phase Symbol Bridge v3 (512 osc, z², pair/trigram tokens)** | **0.5197** (top-5 0.7662) |
+| Phase Symbol Bridge v3 (512 osc, z², pair/trigram tokens) | 0.5197 (top-5 0.7662) |
 | 4-gram | 0.5344 |
+| **v4 + AERA Quantum qpair+qborn** | **0.5506** (top-5 0.7788, val 0.5452) |
 | 5-gram | 0.5737 |
 | v1 bridge (128 osc) | 0.3605 |
 
@@ -65,7 +74,9 @@ Adding 200k chars of Salazar alone to Aegis training *hurt* (val
 trains on Aegis + all literature together, strided.
 
 Winner: n=512, alpha=2.0, decay_scale=0.75, augment, square,
-pair_tri, lambda=10. Sweep: 128 osc 0.3620 val -> 256 0.4065 ->
+pair_tri, quantum=qpair+qborn, lambda=10. Quantum screen (half train
+rows) and full confirmation in `RESULTS-quantum.txt`: qpair alone
++2.9 val points, qborn +1.9, together +4.4 val / +3.1 test. Sweep: 128 osc 0.3620 val -> 256 0.4065 ->
 256+z² 0.4381 -> 384+z² 0.4804 -> 512+z² 0.4919 -> 512+z²+tokens
 0.5014 val. Scaling and phase-doubling both pay; still improving.
 
@@ -75,11 +86,11 @@ learned letter rhythms, not meaning. It cannot talk or code — yet.
 ## Webpage
 
 Live typing demo: https://simoesctt.github.io/phase-forge/ — the
-embedded int8 readout (215,110 weights) is retrained on Aegis text +
+embedded int8 readout (322,630 weights, quantum features computed in JS) is retrained on Aegis text +
 all 3.4M literature characters; codebook regenerates from the hash;
 prediction runs in the browser, no server, no GPU.
 
-Run: `cargo test --release && cargo run --release -- --lit-only`
+Run: `cargo test --release && cargo run --release -- --quantum` (quantum benchmark) or `--lit-only`
 (full sweep without the flag; both take minutes, CPU only.)
 
 © Americo Simoes / OLYSSIPO. Phase Forge is a flagship phase-AI project, not a store product.

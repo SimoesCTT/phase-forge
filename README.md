@@ -27,20 +27,30 @@ state is committed back here.
 
 - **Symbol ↔ phase bridge** (`symbol-bridge/`): every character — and
   pair/trigram tokens — owns a phasor pattern injected into a
-  **512-oscillator** reservoir with phase-doubled (z²) features; a ridge
+  **512-oscillator** reservoir with phase-doubled (z²) features plus
+  **AERA Quantum qpair+qborn features** — tensor-product pair terms
+  (z_i·z_j, z_i·conj(z_j) for paired oscillators) and Born-rule
+  probabilities |z|², from Americo's own CTT Quantum Engine (classical
+  simulation; no quantum hardware, no speedup claim); a ridge
   readout (closed form, CPU, no backprop) decodes phase state back into
   the next symbol. Trained on 3.4 million characters of licence-clean
   literature (Project Gutenberg public-domain classics plus Americo's
   own modern books) and his Aegis docs/code.
-  - Held-out Aegis text: **52.0% next-character top-1, 76.6% top-5** —
-    beats a trigram (41.8%), near a 4-gram (53.4%).
-  - Held-out literature: **44.0% top-1, 76.9% top-5** (trigram 37.0%).
-  - The whole trained readout embedded in the webpage is 215,110 int8
+  - Held-out Aegis text: **55.1% next-character top-1, 77.9% top-5**
+    with quantum qpair+qborn (52.0% / 76.6% without; validation
+    54.5% vs 50.1%) — beats a trigram (41.8%) and a 4-gram (53.4%),
+    closing on a 5-gram (57.4%). Hadamard interference features were a
+    measured null (linear control); entangling controlled-phase
+    coupling alone was mixed. See `symbol-bridge/RESULTS-quantum.txt`.
+  - Held-out literature: **44.0% top-1, 76.9% top-5** pre-quantum
+    (trigram 37.0%); quantum literature run is next.
+  - The whole trained readout embedded in the webpage is 322,630 int8
     weights. Generation is still honest gibberish with real word
     fragments: it has learned letter rhythms, not meaning. It cannot
     talk or code — yet. That is the daily work.
 - **Parallel reservoirs on Render** (`render/`): four brains learn four
-  books in parallel, each in a different phase key; prediction merges
+  books in parallel, each in a different phase key, now with the same
+  AERA Quantum qpair+qborn features (640-dim readout); prediction merges
   their readouts. Render does the lifting, GitHub keeps what was learned
   (`render/state.json`, committed by the service itself). A keepalive
   workflow pings it every 10 minutes.
@@ -55,7 +65,8 @@ state is committed back here.
   oscillator state 1,024 bytes.
 
 Scaling so far pays: 128 oscillators 36.2% validation → 256 → 384 →
-512 + z² + tokens 50.1%. Whether it keeps scaling or plateaus is the
+512 + z² + tokens 50.1% validation → + quantum qpair+qborn 54.5%.
+Whether it keeps scaling or plateaus is the
 open question, and benchmarks against n-gram baselines decide it —
 daily, in the open, with honest numbers.
 

@@ -1,0 +1,23 @@
+AERA Quantum integration benchmark, 2026-12-29
+Winner cfg 512 osc alpha2 decay0.75 z2 pair/trigram lambda10, Aegis corpus split 70/12/18.
+Screen = half train rows (stride2), full = all train rows. Val picks, test reported.
+
+== screen ==
+QUANTUM stride=2 baseline     q= 0 dim=3073 val top1 0.4926 top5 0.7418 test top1 0.5094 top5 0.7458 elapsed 97.656892057s
+QUANTUM stride=2 qpair        q= 1 dim=4097 val top1 0.5212 top5 0.7496 test top1 0.5338 top5 0.7547 elapsed 273.099297957s
+QUANTUM stride=2 qborn        q= 2 dim=3585 val top1 0.5113 top5 0.7463 test top1 0.5241 top5 0.7519 elapsed 137.82865471s
+QUANTUM stride=2 qhad         q= 4 dim=4097 val top1 0.4928 top5 0.7417 test top1 0.5093 top5 0.7457 elapsed 314.940419753s
+QUANTUM stride=2 qpair+qborn  q= 3 dim=4609 val top1 0.5295 top5 0.7505 test top1 0.5397 top5 0.7592 elapsed 556.368377037s
+QUANTUM stride=2 qent         q= 8 dim=3073 val top1 0.4968 top5 0.7353 test top1 0.5090 top5 0.7468 elapsed 656.349366677s
+QUANTUM stride=2 qent+qpair   q= 9 dim=4097 val top1 0.5265 top5 0.7507 test top1 0.5344 top5 0.7558 elapsed 834.233460835s
+QUANTUM SUMMARY stride=2 baseline val 0.5113 test 0.5241 | best quantum qpair+qborn val 0.5295 test 0.5397 | val delta +0.0181 test delta +0.0156
+QUANTUM stride=2 qent+qpair+qborn q=11 dim=4609 val top1 0.5340 top5 0.7570 test top1 0.5400 top5 0.7569 elapsed 224.493495428s
+
+== full confirmation ==
+corpus 116747 chars, alphabet 70, train<81722 val<95732 test 21015
+QUANTUM stride=1 baseline     q= 0 dim=3073 val top1 0.5014 top5 0.7588 test top1 0.5197 top5 0.7662 elapsed 181.813562428s
+QUANTUM stride=1 qpair+qborn  q= 3 dim=4609 val top1 0.5452 top5 0.7742 test top1 0.5506 top5 0.7788 elapsed 600.488799481s
+QUANTUM stride=1 qent+qpair+qborn q=11 dim=4609 val top1 0.5390 top5 0.7750 test top1 0.5493 top5 0.7791 elapsed 1021.484456268s
+QUANTUM SUMMARY stride=1 baseline val 0.5014 test 0.5197 | best quantum qpair+qborn val 0.5452 test 0.5506 | val delta +0.0438 test delta +0.0309
+
+Notes: qhad Hadamard = linear control, null as predicted. qent controlled-phase entangling coupling mixed. qpair+qborn winner, implemented webpage+Render. Classical simulation of CTT Quantum Engine primitives, no quantum hardware/speedup claim.

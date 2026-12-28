@@ -38,27 +38,36 @@ heritage and foundation of the flagship AI.
 The missing piece, built 29 December 2026: something that turns symbols
 into phases, and phases into symbols. Every character --- and pair/trigram
 tokens --- owns a phasor pattern injected into a \textbf{512-oscillator}
-reservoir with phase-doubled ($z^2$) features. A ridge readout (closed
+reservoir with phase-doubled ($z^2$) features plus \textbf{AERA Quantum
+qpair+qborn features}: tensor-product pair terms $z_i z_j$ and
+$z_i \overline{z_j}$ for paired oscillators (phase sum and difference,
+entanglement-style cross terms) and Born-rule probabilities $|z_i|^2$,
+from Americo's own CTT Quantum Engine (classical simulation; no quantum
+hardware, no speedup claim). A ridge readout (closed
 form, CPU, no backprop, no GPU) decodes phase state back into the next
 symbol. Trained on 3.4 million characters of licence-clean literature
 (Project Gutenberg public-domain classics plus Americo's own modern books)
 and his Aegis documentation and Rust code. No pirated text.
 \section{Measured Results (29 December 2026)}
-Held-out Aegis text: \textbf{52.0\% next-character top-1, 76.6\% top-5}
-(trigram 41.8\%, 4-gram 53.4\%). Held-out literature:
-\textbf{44.0\% top-1, 76.9\% top-5} (trigram 37.0\%). Phase-pattern decode
-agrees 97.6\%. Trained readout embedded in the webpage: 215,110 int8
+Held-out Aegis text: \textbf{55.1\% next-character top-1, 77.9\% top-5}
+with quantum qpair+qborn (52.0\%/76.6\% without; validation 54.5\%
+vs 50.1\%; trigram 41.8\%, 4-gram 53.4\%, 5-gram 57.4\%). Hadamard
+interference features were a measured null (linear control);
+controlled-phase entangling coupling alone was mixed. Held-out
+literature: \textbf{44.0\% top-1, 76.9\% top-5} pre-quantum (trigram
+37.0\%). Trained readout embedded in the webpage: 322,630 int8
 weights. Signal core (64 phasors): Mackey--Glass NRMSE \textbf{0.0037}
 vs echo-state network 0.0247; Lorenz-x \textbf{0.0160} vs 0.0447;
 NARMA-10 \textbf{0.4113} vs 0.5231; synthetic anomaly detection 93.6\%
 at 4.9\% false positives; $\approx$4.8 million steps/sec; oscillator
 state 1,024 bytes. Scaling so far pays: 128 oscillators 36.2\%
-validation to 512 + $z^2$ + tokens 50.1\%. Generation is still honest
+validation to 512 + $z^2$ + tokens 50.1\% validation, + quantum qpair+qborn 54.5\%. Generation is still honest
 gibberish with real word fragments: letter rhythms, not meaning. It
 cannot talk or code --- yet. No AGI claim is made.
 \section{Alive: Render Learns, GitHub Remembers}
 Four reservoirs learn four books in parallel on Render (free tier), each
-in a different phase key; prediction merges their readouts. Render does
+in a different phase key and now with the same AERA Quantum qpair+qborn
+features; prediction merges their readouts. Render does
 the heavy lifting; GitHub keeps what was learned, committed by the service
 itself. An hourly GitHub Actions heartbeat learns online and commits its
 brain back; a keepalive workflow pings Render every 10 minutes.
