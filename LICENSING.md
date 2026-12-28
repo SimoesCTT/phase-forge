@@ -1,24 +1,17 @@
-# Licensing
+# Phase Forge licensing
 
-Phase Forge is distributed under the **Phase Forge Source-Available Licence 1.0**
-(see `LICENSE`; SPDX-style identifier `LicenseRef-Phase-Forge-Source-Available-1.0`).
+Phase Forge is a commercial AI system by Americo Simoes (OLYSSIPO /
+SimoesCTT), distributed under the Phase Forge Source-Available Licence 1.0
+(strengthened 2026-12-29) — see `LICENSE`. It is not open source and not
+MIT-licensed.
 
-- Individuals may use, copy, modify, and redistribute Phase Forge, including
-  building and using it on Linux for their own purposes.
-- **Linux distributions may not package or redistribute Phase Forge or
-  derivatives without the prior written permission of Americo Simoes.**
-  This includes Fedora, Copr, openSUSE, and every other Linux distribution
-  and its repositories/build services.
-- Packages published personally by the author (for example on the openSUSE
-  Build Service) do not grant any distribution that permission.
-- This is a source-available licence, not an open-source licence, because
-  of the Linux-distribution restriction.
-
-## History
-
-Earlier copies of Phase Forge were released under the MIT License. Those copies
-retain their MIT rights; this licence applies to the current and future
-versions distributed from this repository from 2026-12-15 onward.
-
-Vendored, bundled, or third-party material remains under its own licence
-terms.
+- **Individuals:** personal, non-commercial evaluation, research and
+  education are open, including running it on your own Linux system.
+- **Commercial use, AI training/deployment/distillation, redistribution,
+  and Linux-distribution packaging** (Fedora, Copr, openSUSE/OBS, Debian,
+  Ubuntu, Arch/AUR, app stores, model hubs) require prior written
+  permission. Weights, codebooks and learned state are covered, not just
+  code.
+- **Commercial licences:** quote-first, scoped to field of use,
+  deployments, term and support. Contact amexsimoes@gmail.com, subject
+  "Phase Forge commercial licence".

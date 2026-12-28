@@ -65,14 +65,14 @@ Train the complex neural layers on historical telemetry datasets:
 cargo run --package phase-train --offline
 
 📦 Fedora Copr Packaging
-Phase-Forge includes an RPM spec file (phase-forge.spec) for native distribution on Fedora Linux via Copr (simoesctt/phase-forge).
+An RPM spec file is included for the copyright holder's own packaging only; Linux distributions (including Fedora/Copr and openSUSE/OBS) are not licensed to package or redistribute Phase Forge without prior written permission — see `LICENSE`.
 
 📄 License
-Licensed under the MIT License.
+Source-Available, not MIT/open source — see below.
 
 ## License
 
-Phase Forge is distributed under the Phase Forge Source-Available Licence 1.0 (`LicenseRef-Phase-Forge-Source-Available-1.0`). Individuals may use it freely, including on Linux; Linux distributions must obtain the author's prior written permission to package or redistribute it. See `LICENSE` and `LICENSING.md`.
+Phase Forge is a commercial AI system distributed under the Phase Forge Source-Available Licence 1.0 (strengthened 2026-12-29). Individual personal evaluation/research is open, including on Linux. Commercial use, AI training/deployment/distillation, redistribution, and Linux-distribution packaging require prior written permission; weights, codebooks and learned state are covered. Commercial licences: amexsimoes@gmail.com. See `LICENSE` and `LICENSING.md`.
 
 ## Install
 
