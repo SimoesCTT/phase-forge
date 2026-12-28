@@ -1,95 +1,107 @@
-# Phase-Forge ⚡🌀
+# Phase Forge — AI without a warehouse of GPUs
 
+**Phase Forge is Americo Simoes' flagship phase-AI project.** It is no
+longer a store product: it has been pulled from Payhip, itch.io and every
+other download store. This repository is its home, its memory and its
+public measuring instrument.
 
-<!-- payhip-funnel -->
-> **▶ Get Linux Phase-Forge ready to use:** [Buy on Payhip — instant download](https://payhip.com/b/gFvdj?utm_source=github&utm_medium=readme&utm_campaign=phase-forge) · Support: amexsimoes@gmail.com
-> Prefer building from source? This repo has you covered — see the install/build docs below.
-<!-- /payhip-funnel -->
+- **Live webpage / typing demo:** https://simoesctt.github.io/phase-forge/
+- **Alive and learning on Render:** https://phase-forge.onrender.com
+  (`/health`, `/state`, `/predict?text=…`, `/generate?text=…`)
+- **Commercial licensing:** amexsimoes@gmail.com,
+  subject "Phase Forge commercial licence" — see `LICENSING.md`.
 
-**Phase-Forge** is a 100% pure-Rust, zero-FFI phase-domain machine learning and real-time telemetry analytics ecosystem. 
+## The idea
 
-Traditional neural networks operate in real-valued vector spaces, treating time-series signals as static magnitudes and discarding phase relationships. Phase-Forge models signals as **complex-valued trajectories on Riemannian manifolds** ($z = r e^{i\theta}$), making it natively suited for harmonic analysis, quantum circuit compilation metrics, audio phase-space processing, and real-time system telemetry anomaly detection.
+Conventional AI stores intelligence in billions of real-valued weights
+trained in warehouses of GPUs. A real brain works in phases:
+oscillations, synchrony, phase relationships. Phase Forge asks whether
+intelligence can live in **phase** instead of bits — a reservoir of
+coupled complex oscillators (`z = r e^{iθ}`) that ingest a stream,
+synchronise to it, and learn online on an ordinary CPU. No GPU, no
+giant training run, almost no rent: GitHub Actions is its heartbeat,
+Render (free tier) is its body, and this repo is its memory — learned
+state is committed back here.
 
----
+## What exists now (measured, 2026-12-29)
 
-## 🏗️ Workspace Architecture
+- **Symbol ↔ phase bridge** (`symbol-bridge/`): every character — and
+  pair/trigram tokens — owns a phasor pattern injected into a
+  **512-oscillator** reservoir with phase-doubled (z²) features; a ridge
+  readout (closed form, CPU, no backprop) decodes phase state back into
+  the next symbol. Trained on 3.4 million characters of licence-clean
+  literature (Project Gutenberg public-domain classics plus Americo's
+  own modern books) and his Aegis docs/code.
+  - Held-out Aegis text: **52.0% next-character top-1, 76.6% top-5** —
+    beats a trigram (41.8%), near a 4-gram (53.4%).
+  - Held-out literature: **44.0% top-1, 76.9% top-5** (trigram 37.0%).
+  - The whole trained readout embedded in the webpage is 215,110 int8
+    weights. Generation is still honest gibberish with real word
+    fragments: it has learned letter rhythms, not meaning. It cannot
+    talk or code — yet. That is the daily work.
+- **Parallel reservoirs on Render** (`render/`): four brains learn four
+  books in parallel, each in a different phase key; prediction merges
+  their readouts. Render does the lifting, GitHub keeps what was learned
+  (`render/state.json`, committed by the service itself). A keepalive
+  workflow pings it every 10 minutes.
+- **GitHub heartbeat** (`heartbeat/`): an hourly GitHub Actions workflow
+  ingests a live stream, learns online, and commits its updated brain
+  back into this repository. The repo remembers; the workflow beats.
+- **Signal core:** 64-phasor reservoir, gamma/Riemann-zero-mapped
+  frequencies, measured CPU single-thread (10 seeds, normalised RMSE):
+  Mackey–Glass **0.0037** vs tanh echo-state network 0.0247; Lorenz-x
+  **0.0160** vs 0.0447; NARMA-10 **0.4113** vs 0.5231; synthetic anomaly
+  detection 93.6% at 4.9% false-positive rate; ≈4.8 million steps/sec;
+  oscillator state 1,024 bytes.
 
-The workspace is organized into modular, highly decoupled crates:
+Scaling so far pays: 128 oscillators 36.2% validation → 256 → 384 →
+512 + z² + tokens 50.1%. Whether it keeps scaling or plateaus is the
+open question, and benchmarks against n-gram baselines decide it —
+daily, in the open, with honest numbers.
 
-| Crate | Primary Responsibility | Key Mathematical & Technical Concepts |
-| :--- | :--- | :--- |
-| **`phase-core`** | Complex tensor primitives | Polar/Cartesian dual-representation, phase unwrapping, magnitude & angle extraction. |
-| **`phase-autodiff`** | Complex backpropagation graph | Wirtinger calculus, conjugate gradients ($\bar{\partial}$), and non-analytic descent rules. |
-| **`phase-layers`** | Neural network primitives | **ModReLU** activation functions and complex linear rotation weights ($W z + b$). |
-| **`phase-infer`** | Real-time streaming inference | Sliding-window **Phase Locking Value (PLV)** computation for instant anomaly detection. |
-| **`phase-bridge`** | Telemetry ingestion pipeline | Stdin JSONL parser connecting `chronos-pulse` system metrics into phase trajectories. |
-| **`phase-train`** | Training engine | Multi-epoch optimization loops running gradient descent on historical system logs. |
+## Heritage
 
----
+Phase Forge began as a pure-Rust phase-domain ML / telemetry prototype
+(complex tensor primitives, ModReLU, phase-locking-value anomaly
+detection — the workspace crates below). That work is the foundation;
+the project itself is now the phase AI above. It is a different project
+from the old store listing, and it is not for sale in any store.
 
-## 📐 Mathematical Foundations
+| Crate | Responsibility |
+| :--- | :--- |
+| **`phase-core`** | Complex tensor primitives, polar/Cartesian dual representation |
+| **`phase-autodiff`** | Complex backpropagation (Wirtinger calculus) |
+| **`phase-layers`** | Complex neural layers, ModReLU |
+| **`phase-infer`** | Streaming phase-locking-value inference |
+| **`phase-bridge`** | Telemetry ingestion into phase trajectories |
+| **`phase-train`** | Training loops on historical data |
+| **`symbol-bridge/`** | Symbols ↔ phases language bridge (the flagship path) |
+| **`render/`** | Parallel literature-learning service |
+| **`heartbeat/`** | Hourly GitHub Actions learning loop |
 
-### 1. Polar Complex Encoding
-Every state vector $z \in \mathbb{C}$ maintains its Cartesian and polar coordinates simultaneously:
-$$z = x + iy = r e^{i\theta}$$
-Weight multiplication $W z$ rotates incoming phase trajectories rather than merely scaling amplitudes:
-$$z_{\text{out}} = (A + iB)(x + iy) = (Ax - By) + i(Ay + Bx)$$
-
-### 2. ModReLU Activation
-Standard ReLUs destroy phase angles. ModReLU scales the magnitude while preserving the instantaneous phase angle $\theta$:
-$$\sigma_{\text{mod}}(z) = \max\left(0, 1 + \frac{b}{|z|}\right) z$$
-
-### 3. Phase Locking Value (PLV) Loss & Inference
-To measure phase synchronization across temporal windows without lagging behind moving averages:
-$$\text{PLV} = \left| \frac{1}{N} \sum_{n=1}^{N} e^{i(\theta_{\text{pred}, n} - \theta_{\text{target}, n})} \right|$$
-
----
-
-## 🚀 Quickstart & Usage
-
-### 1. Run Workspace Tests (Offline Vendored)
-Phase-Forge is fully self-contained with vendored dependencies for secure, air-gapped or restricted builds:
-```bash
-cargo test --workspace --offline
-
-2. Run the Telemetry Inference Bridge
-Pipe JSONL telemetry records (e.g., from chronos-pulse) into the bridge to monitor system health and catch scheduler stutters in real time:
-
-cargo build --workspace --offline
-
-printf '{"timestamp":1, "cpu_load":0.45, "scheduler_jitter_ms":0.1}\n{"timestamp":2, "cpu_load":0.48, "scheduler_jitter_ms":0.15}\n{"timestamp":3, "cpu_load":0.95, "scheduler_jitter_ms":8.4}\n' | ./target/debug/phase-bridge
-
-3. Run the Training Loop
-Train the complex neural layers on historical telemetry datasets:
-
-cargo run --package phase-train --offline
-
-📦 Fedora Copr Packaging
-An RPM spec file is included for the copyright holder's own packaging only; Linux distributions (including Fedora/Copr and openSUSE/OBS) are not licensed to package or redistribute Phase Forge without prior written permission — see `LICENSE`.
-
-📄 License
-Source-Available, not MIT/open source — see below.
-
-## License
-
-Phase Forge is a commercial AI system distributed under the Phase Forge Source-Available Licence 1.0 (strengthened 2026-12-29). Individual personal evaluation/research is open, including on Linux. Commercial use, AI training/deployment/distillation, redistribution, and Linux-distribution packaging require prior written permission; weights, codebooks and learned state are covered. Commercial licences: amexsimoes@gmail.com. See `LICENSE` and `LICENSING.md`.
-
-## Install
-
-### Build from source
+## Run it
 
 ```sh
 git clone https://github.com/SimoesCTT/phase-forge.git
 cd phase-forge
-cargo build --workspace --release --locked
 cargo test --workspace --locked
+cd symbol-bridge && cargo test --release
 ```
 
-### Packages
+Or just open the webpage and type to it:
+https://simoesctt.github.io/phase-forge/
 
-Author-published Linux packages (dnf/zypper repository) are being set up at
-<https://github.com/SimoesCTT/packages>. These are published by the author
-directly; Linux distributions (including Fedora/Copr and openSUSE) may not
-package or redistribute this software without prior written permission, per
-the licence in `LICENSE` (see `LICENSING.md` where present). Individual use
-is permitted under that licence.
+## Licence
+
+Phase Forge is a commercial AI system under the Phase Forge
+Source-Available Licence 1.0 (strengthened 2026-12-29) — see `LICENSE`
+and `LICENSING.md`. It is not open source and not MIT-licensed.
+Individual personal evaluation/research is open, including on Linux.
+Commercial use, AI training/deployment/distillation, redistribution,
+scraping/mirroring, app-store/model-hub listing, and Linux-distribution
+packaging (Fedora, Copr, openSUSE/OBS, Debian, Ubuntu, Arch/AUR) require
+prior written permission. Weights, codebooks and learned state are
+covered, not just code. Phase Forge is not sold through any store; no
+store listing or download grants rights beyond the licence.
+
+© Americo Simoes / OLYSSIPO.

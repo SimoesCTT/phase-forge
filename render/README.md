@@ -21,9 +21,10 @@ Honest scope: next-character prediction on literature. It is learning
 letter/word rhythms, not meaning; it cannot talk or code yet. Daily
 improvement is scheduled; benchmarks vs n-gram baselines decide progress.
 
-© Americo Simoes / OLYSSIPO. Source-Available Licence: individual use
-open; Linux distros may not package or redistribute without written
-permission.
+© Americo Simoes / OLYSSIPO. Phase Forge is a flagship phase-AI project, not a store product.
+Source-Available Licence: individual evaluation/research open;
+commercial use, AI training/deployment, redistribution and Linux-distro
+packaging require prior written permission.
 
 ## Parallel reservoirs (2026-12-29)
 Four reservoirs learn four books in parallel threads, each in a different

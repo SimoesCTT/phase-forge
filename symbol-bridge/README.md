@@ -82,6 +82,7 @@ prediction runs in the browser, no server, no GPU.
 Run: `cargo test --release && cargo run --release -- --lit-only`
 (full sweep without the flag; both take minutes, CPU only.)
 
-© Americo Simoes / OLYSSIPO. Source-Available Licence: individual use
-open; Linux distros may not package or redistribute without written
-permission. Gutenberg texts remain public domain as noted.
+© Americo Simoes / OLYSSIPO. Phase Forge is a flagship phase-AI project, not a store product.
+Source-Available Licence: individual evaluation/research open;
+commercial use, AI training/deployment, redistribution and Linux-distro
+packaging require prior written permission. Gutenberg texts remain public domain as noted.
