@@ -69,6 +69,17 @@ FEEDS = [  # (name, url, licence)
     ("Stack Overflow python", "https://stackoverflow.com/feeds/tag?tagnames=python&sort=newest", "CC BY-SA"),
     ("Stack Overflow machine-learning", "https://stackoverflow.com/feeds/tag?tagnames=machine-learning&sort=newest", "CC BY-SA"),
 ]
+EXTRA_SOURCES = [  # JSON APIs, licence-clean equivalents of what the
+    # big AI diets use: Wikipedia (CC BY-SA) and CC-BY AI papers via
+    # OpenAlex (CC0 metadata). arXiv itself is excluded: its export API
+    # is robots-disallowed for us and per-paper licences vary; the
+    # OpenAlex primary_location.license:cc-by filter is the clean cut.
+    # Wikipedia's own /w/api.php + REST featured feed are also
+    # robots-disallowed; api.wikimedia.org featured feed is allowed.
+    ("Wikipedia featured", "CC BY-SA"),
+    ("OpenAlex AI papers (CC-BY)", "CC BY"),
+    ("Europe PMC AI papers (CC-BY)", "CC BY"),
+]
 CODE_TEXTS = [  # Americo's own repos: code + docs, his licence, his call
     ("Aegis README (code/docs)", "https://raw.githubusercontent.com/SimoesCTT/aegis-ai-blocker/main/README.md"),
     ("Phase Forge README (code/docs)", "https://raw.githubusercontent.com/SimoesCTT/phase-forge/main/README.md"),
@@ -200,7 +211,7 @@ FEED = {"seen": set(), "items_learned": 0, "chars_learned": 0,
         "last_poll_unix": 0, "polls": 0, "errors": {}, "active": 0, "lock": threading.Lock()}
 def feed_summary():
     with FEED["lock"]:
-        return {"feeds": [f[0] for f in FEEDS], "items_learned": FEED["items_learned"],
+        return {"feeds": [f[0] for f in FEEDS] + [e[0] for e in EXTRA_SOURCES], "items_learned": FEED["items_learned"],
                 "chars_learned": FEED["chars_learned"], "polls": FEED["polls"],
                 "last_poll_unix": FEED["last_poll_unix"], "errors": dict(FEED["errors"])}
 
@@ -349,6 +360,62 @@ def parse_feed(xml_text):
             items.append((guid, title, summary))
     return items
 
+def extra_items():
+    """Wikipedia featured + OpenAlex CC-BY AI papers. [(source,guid,title,text)]"""
+    import datetime
+    out = []
+    d = datetime.datetime.now(datetime.timezone.utc).date() - datetime.timedelta(days=1)
+    try:
+        j = json.loads(fetch_text(
+            f"https://api.wikimedia.org/feed/v1/wikipedia/en/featured/{d:%Y/%m/%d}", timeout=45))
+        tfa = j.get("tfa") or {}
+        if tfa.get("extract"):
+            out.append(("Wikipedia featured", f"tfa-{d}-{tfa.get('title')}",
+                        tfa.get("title", ""), tfa["extract"]))
+        for a in ((j.get("mostread") or {}).get("articles") or [])[:5]:
+            if a.get("extract"):
+                out.append(("Wikipedia featured", f"mr-{d}-{a.get('title')}",
+                            a.get("title", ""), a["extract"]))
+        for o in (j.get("onthisday") or [])[:5]:
+            if o.get("text"):
+                out.append(("Wikipedia featured", f"otd-{d}-{o['text'][:60]}",
+                            "On this day", o["text"]))
+    except Exception as e:
+        print(f"[feed] Wikipedia featured failed: {e}", flush=True)
+        with FEED["lock"]: FEED["errors"]["Wikipedia featured"] = str(e)[:120]
+    try:
+        url = ("https://api.openalex.org/works?filter=primary_location.license:cc-by,"
+               "concepts.id:C154945302&sort=publication_date:desc&per-page=10"
+               "&select=id,title,abstract_inverted_index,publication_date"
+               "&mailto=amexsimoes@gmail.com")
+        j = json.loads(fetch_text(url, timeout=45))
+        for w in j.get("results", []):
+            inv = w.get("abstract_inverted_index") or {}
+            words = sorted(((pos, word) for word, poss in inv.items() for pos in poss))
+            abstract = " ".join(word for _, word in words)
+            if w.get("title"):
+                out.append(("OpenAlex AI papers (CC-BY)", w.get("id", w["title"]),
+                            w["title"], abstract))
+    except Exception as e:
+        print(f"[feed] OpenAlex failed: {e}", flush=True)
+        with FEED["lock"]: FEED["errors"]["OpenAlex AI papers (CC-BY)"] = str(e)[:120]
+    try:
+        from urllib.parse import quote as _q
+        q = _q('("machine learning" OR "artificial intelligence") '
+               'AND OPEN_ACCESS:Y AND LICENSE:"cc by"')
+        url = (f"https://www.ebi.ac.uk/europepmc/webservices/rest/search?query={q}"
+               "&format=json&pageSize=10&sort_date:y&resultType=core")
+        j = json.loads(fetch_text(url, timeout=45))
+        for r in (j.get("resultList") or {}).get("result", []):
+            if r.get("license") == "cc by" and r.get("title"):
+                out.append(("Europe PMC AI papers (CC-BY)",
+                            r.get("id") or r["title"], r["title"],
+                            clean_html(r.get("abstractText") or "")))
+    except Exception as e:
+        print(f"[feed] Europe PMC failed: {e}", flush=True)
+        with FEED["lock"]: FEED["errors"]["Europe PMC AI papers (CC-BY)"] = str(e)[:120]
+    return out
+
 def feed_learner():
     """Poll licence-clean feeds; learn only new items, round-robin
     across brains, capped per poll so a backlog cannot monopolise
@@ -382,6 +449,20 @@ def feed_learner():
                 print(f"[feed] {name} -> brain{brain.seed} '{title[:60]}' "
                       f"items={FEED['items_learned']} total={total_steps()}", flush=True)
             time.sleep(2)  # polite spacing between publishers
+        for name, guid, title, summary in extra_items():
+            if budget <= 0: break
+            h = hashlib.sha256(f"{name}|{guid}".encode()).hexdigest()[:16]
+            with FEED["lock"]:
+                if h in FEED["seen"]: continue
+                FEED["seen"].add(h)
+            text = f"\n{name}: {title}. {summary}\n"[:1500]
+            budget -= len(text)
+            brain = BRAINS[turn % len(BRAINS)]; turn += 1
+            n = learn_text(brain, text, f"feed:{name}", priority=True)
+            with FEED["lock"]:
+                FEED["items_learned"] += 1; FEED["chars_learned"] += n
+            print(f"[feed] {name} -> brain{brain.seed} '{title[:60]}' "
+                  f"items={FEED['items_learned']} total={total_steps()}", flush=True)
         # Code diet: own-repo docs, refreshed each poll cycle, small.
         for label, url in CODE_TEXTS:
             try: text = fetch_text(url, timeout=45)
@@ -468,7 +549,7 @@ class H(BaseHTTPRequestHandler):
             self.send_json({"ok": True, "steps": total_steps(), "reservoirs": len(BRAINS), "quantum": "qpair+qborn", "dim": DIM, "books": [b.book for b in BRAINS], "book_count": len(BOOKS), "sources": [b.source for b in BRAINS], "feed_items_learned": fs["items_learned"], "feed_polls": fs["polls"], "feeds": fs["feeds"]})
         elif u.path == "/state":
             st={"reservoirs":len(BRAINS),"steps":total_steps(),"feed":feed_summary(),
-            "book_count":len(BOOKS),"feed_licences":{f[0]:f[2] for f in FEEDS},
+            "book_count":len(BOOKS),"feed_licences":{**{f[0]:f[2] for f in FEEDS}, **dict(EXTRA_SOURCES)},
             "brains":[{k:v for k,v in b.state().items() if k!="W"} for b in BRAINS]}
             self.send_json(st)
         elif u.path in ("/predict", "/generate"):
