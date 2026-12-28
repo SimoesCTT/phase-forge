@@ -76,3 +76,17 @@ they do not duplicate each other) now self-feed continuously:
 `feed_items_learned`, `feed_polls`, and feed names; `/state` adds
 licences and per-feed errors. Honest limit: a richer diet improves
 patterns/vocabulary; it does not by itself make it talk or code.
+
+### Wikipedia + arXiv-equivalent (same day)
+What AI companies feed on, licence-clean cut: **Wikipedia featured**
+(CC BY-SA) via `api.wikimedia.org/feed/v1/wikipedia/en/featured/…`
+(featured article + most-read extracts + on-this-day; Wikipedia's own
+`/w/api.php` and REST featured paths are robots-disallowed, so they
+are not used) and **CC-BY AI papers via OpenAlex** (CC0 metadata,
+`primary_location.license:cc-by` + AI concept filter, titles +
+reconstructed abstracts, polite-pool mailto). arXiv itself stays out:
+export API robots-disallowed for this agent and per-paper licences
+vary — OpenAlex's CC-BY filter is the clean equivalent. Same dedupe,
+budget, priority and robots rules as the RSS feeds.
+
+Plus **Europe PMC CC-BY AI/ML papers** (open-access + `LICENSE:"cc by"` filter, titles + abstracts) as a second paper source.
