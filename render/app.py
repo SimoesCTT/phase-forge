@@ -200,9 +200,10 @@ def learner_one(brain, start_book):
 
 def committer():
     commit_every = int(os.environ.get("COMMIT_EVERY_SEC", "900"))
+    time.sleep(30)  # commit soon after wake: pushes/restarts must not lose learning
     while True:
-        time.sleep(60)
         if time.time() - BRAIN.last_commit >= commit_every: commit_state()
+        time.sleep(60)
 
 def learner():
     load_state_from_github()
