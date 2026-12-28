@@ -1,0 +1,26 @@
+# Phase Forge on Render + GitHub
+
+Americo's design (2026-12-29): Render runs it, GitHub remembers it.
+
+- **Render** (free web service, `plan: free` in `../render.yaml`): the body.
+  While awake, `app.py` continuously ingests licence-clean public-domain
+  literature (Project Gutenberg), learns online — symbol → phases → symbol,
+  128 phasors, NLMS readout only, CPU, no GPU, no backprop — and serves
+  `/`, `/health`, `/state`, `/predict?text=…`, `/generate?text=…`.
+- **GitHub** (`SimoesCTT/phase-forge`): the memory. Every ~15 minutes the
+  service commits its learned state to `render/state.json` (needs the
+  `GITHUB_TOKEN` secret set in the Render dashboard; never in code).
+  On wake it reloads that state and resumes where it left off.
+- **GitHub Actions heartbeat** (hourly): the always-on fallback learner,
+  because Render free web services sleep after ~15 minutes without traffic
+  and wake in about a minute. Free tier: 750 instance-hours/month shared
+  across the workspace, 0.1 CPU / 512 MB. Background workers and cron
+  jobs have no free plan, so a free web service + Actions is the design.
+
+Honest scope: next-character prediction on literature. It is learning
+letter/word rhythms, not meaning; it cannot talk or code yet. Daily
+improvement is scheduled; benchmarks vs n-gram baselines decide progress.
+
+© Americo Simoes / OLYSSIPO. Source-Available Licence: individual use
+open; Linux distros may not package or redistribute without written
+permission.
