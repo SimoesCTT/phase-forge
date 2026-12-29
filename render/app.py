@@ -1,4 +1,15 @@
 #!/usr/bin/env python3
+"""Launcher: exec the Rust learner core if present (2026-12-29).
+Python below remains the fallback (PF_PYTHON=1 forces it)."""
+import os, sys
+_here = os.path.dirname(os.path.abspath(__file__))
+_bin = os.path.join(_here, "phase-forge-learner")
+if os.environ.get("PF_PYTHON") != "1" and os.path.isfile(_bin):
+    try:
+        os.chmod(_bin, 0o755)
+        os.execv(_bin, [_bin])
+    except Exception as e:
+        print(f"rust learner exec failed, python fallback: {e}", flush=True)
 """Phase Forge on Render — the phase AI, awake on free compute.
 
 Render (free web service) is the body: while awake it continuously
