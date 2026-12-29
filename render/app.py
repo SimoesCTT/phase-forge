@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# Copyright © 2026 Americo Simoes (OLYSSIPO / SimoesCTT). All rights reserved.
+# Phase Forge Source-Available Licence 1.0 — see LICENSE / COPYRIGHT.md. Not open source.
 """Launcher: exec the Rust learner core if present (2026-12-29).
 Python below remains the fallback (PF_PYTHON=1 forces it)."""
 import os, sys
