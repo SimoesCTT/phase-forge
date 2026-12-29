@@ -485,7 +485,8 @@ class Brain:
                     ar, ai = ar*zr[i]-ai*zi[i], ar*zi[i]+ai*zr[i]
                     z2 = -zi[i] if k == ord_ - 1 else zi[i]
                     br, bi = br*zr[i]-bi*z2, br*z2+bi*zr[i]
-                pr.append(ar); pi.append(ai); cr.append(br); ci.append(bi)
+                sc = {3:0.25,4:0.125,5:0.0625}[ord_]
+                pr.append(ar*sc); pi.append(ai*sc); cr.append(br*sc); ci.append(bi*sc)
             f += pr + pi + cr + ci
         return f
     def step(self, sym):

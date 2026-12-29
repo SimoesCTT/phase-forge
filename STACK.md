@@ -536,5 +536,14 @@ migrating losslessly per row with new blocks at exactly zero and
 all learned weights/steps preserved, learning online from there.
 Quadruples screened 25.83% cloze (lost) and quintuples are
 unmeasured; inclusion is Americo's call, measurement follows from
-live learning + daily retrain. QPROJ remains an opt-in flag (64). Full table, condition numbers and limits:
+live learning + daily retrain. QPROJ remains an opt-in flag (64).
+First live deploy regressed generation (tuple-product magnitudes
+swamped NLMS norm/int8 quantisation and poisoned the merge;
+embedded zero-init graft itself was proven byte-identical in
+generation to flag 19) and saturated Render health. Americo then
+ordered a fresh start: learned weights/steps cleared across
+Render + GitHub state (old brain preserved in git history),
+tuple features scaled by order (0.25/0.125/0.0625) in learner,
+Python fallback and JS mirror, duty cycle cut, embedded brain
+retrained fresh on the diet at flag 915. Full table, condition numbers and limits:
 `symbol-bridge/RESULTS-grok-readout.txt`.

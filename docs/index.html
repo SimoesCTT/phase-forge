@@ -438,7 +438,8 @@ const BRIDGE = {"alphabet": " abcdefghijklmnopqrstuvwxyz0123456789.,;:!?'-()/\n\
               let nr=ar*zr[i]-ai*zi[i]; ai=ar*zi[i]+ai*zr[i]; ar=nr;
               const z2=k===ord-1?-zi[i]:zi[i];
               nr=br*zr[i]-bi*z2; bi=br*z2+bi*zr[i]; br=nr; }
-            f[base0+t]=ar; f[base0+M+t]=ai; f[base0+2*M+t]=br; f[base0+3*M+t]=bi; }
+            const sc=ord===3?0.25:(ord===4?0.125:0.0625);
+            f[base0+t]=ar*sc; f[base0+M+t]=ai*sc; f[base0+2*M+t]=br*sc; f[base0+3*M+t]=bi*sc; }
           base0 += 4*M; } }
       const out = new Float64Array(NA);
       for (let s = 0; s < NA; s++){

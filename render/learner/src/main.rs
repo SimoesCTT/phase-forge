@@ -395,8 +395,13 @@ impl Brain {
                     let z2 = if k == ord - 1 { -zi } else { zi };
                     let nr = br*zr - bi*z2; bi = br*z2 + bi*zr; br = nr;
                 }
-                f[base+t] = ar; f[base+TUPLE_M+t] = ai;
-                f[base+2*TUPLE_M+t] = br; f[base+3*TUPLE_M+t] = bi;
+                // Scale by order: raw tuple products (|z|^3..|z|^5)
+                // swamped NLMS norm + int8 quantisation and poisoned
+                // the webpage merge (2026-12-30 regression). Webpage
+                // JS mirror and Python fallback use identical scales.
+                let sc = match ord { 3 => 0.25, 4 => 0.125, _ => 0.0625 };
+                f[base+t] = ar*sc; f[base+TUPLE_M+t] = ai*sc;
+                f[base+2*TUPLE_M+t] = br*sc; f[base+3*TUPLE_M+t] = bi*sc;
             }
             base += 4*TUPLE_M;
         }
@@ -549,7 +554,7 @@ fn learn_text(sh:&Shared,brain:usize,text:&str,label:&str,priority:bool)->usize{
     // chunked so HTTP/other brains interleave; chunk 201->21 and
     // sleep 20->100ms with the dim-12640 tuple readout: first live
     // deploy saturated 0.1 CPU and /health timed out / restarted.
-    for seg in ids.chunks(21){
+    for seg in ids.chunks(11){
         let _g=LEARN_LOCK.lock().unwrap();
         let mut b=sh.brains[brain].lock().unwrap();
         b.source=label.to_string();
@@ -1209,7 +1214,7 @@ fn main(){
     let k=env_u64("RESERVOIRS",4) as usize;
     let sh=Arc::new(Shared{
         brains:(0..k).map(|i|Mutex::new(Brain::new(i))).collect(),
-        books_read:Mutex::new(BOOKS[BOOKS.len()-ORIGINAL_BOOKS..].iter().map(|b|b.0).collect()),
+        books_read:Mutex::new(HashSet::new()), // fresh start 2026-12-30: catalogue from scratch
         feed_seen:Mutex::new(HashSet::new()),feed_items:Mutex::new(0),
         feed_chars:Mutex::new(0),feed_polls:Mutex::new(0),feed_last:Mutex::new(0),
         feed_errors:Mutex::new(HashMap::new()),feed_active:AtomicUsize::new(0),
