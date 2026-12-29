@@ -175,6 +175,7 @@ struct Shared {
 impl Shared {
     fn total_steps(&self)->u64{ self.brains.iter().map(|b|b.lock().unwrap().steps).sum() }
 }
+fn trunc(s:&str,n:usize)->&str{let mut e=s.len().min(n);while e>0&&!s.is_char_boundary(e){e-=1;}&s[..e]}
 fn sha16(s:&str)->String{ // FNV-1a hex, dedupe only (not security)
     let mut x:u64=1469598103934665603;
     for b in s.bytes(){x^=b as u64;x=x.wrapping_mul(1099511628211);}
@@ -452,7 +453,7 @@ fn tag_text(block:&str,tags:&[&str])->String{
 fn parse_feed(xml:&str)->Vec<(String,String,String)>{
     let mut items=Vec::new();
     for part in xml.split("<item").skip(1).chain(xml.split("<entry").skip(1)){
-        let block=&part[..part.len().min(20000)];
+        let block=trunc(part,20000);
         let title=tag_text(block,&["title"]);
         let summary=tag_text(block,&["description","summary"]);
         let guid=tag_text(block,&["guid","id","link"]);
@@ -524,7 +525,7 @@ fn feed_learner(sh:Arc<Shared>){
                         {let mut seen=sh.feed_seen.lock().unwrap();
                          if seen.contains(&h){continue;} seen.insert(h);}
                         let text=format!("\n{}: {}. {}\n",name,title,summary);
-                        let text=&text[..text.len().min(1500)];
+                        let text=trunc(&text,1500);
                         budget-=text.len() as i64;
                         let bi=turn%sh.brains.len(); turn+=1;
                         let n=learn_text(&sh,bi,text,&format!("feed:{}",name),true);
@@ -544,7 +545,7 @@ fn feed_learner(sh:Arc<Shared>){
             {let mut seen=sh.feed_seen.lock().unwrap();
              if seen.contains(&h){continue;} seen.insert(h);}
             let text=format!("\n{}: {}. {}\n",name,title,summary);
-            let text=&text[..text.len().min(1500)];
+            let text=trunc(&text,1500);
             budget-=text.len() as i64;
             let bi=turn%sh.brains.len(); turn+=1;
             let n=learn_text(&sh,bi,text,&format!("feed:{}",name),true);
@@ -557,7 +558,7 @@ fn feed_learner(sh:Arc<Shared>){
                 {let mut seen=sh.feed_seen.lock().unwrap();
                  if seen.contains(&h){continue;} seen.insert(h);}
                 let bi=turn%sh.brains.len(); turn+=1;
-                learn_text(&sh,bi,&text[..text.len().min(20000)],
+                learn_text(&sh,bi,trunc(&text,20000),
                     &format!("code:{}",label),true);
                 println!("[code] {} -> brain{} total={}",label,bi,sh.total_steps());
             }
@@ -597,7 +598,7 @@ fn openrouter_teacher(sh:&Shared)->Option<String>{
     *sh.t_live_calls.lock().unwrap()+=1;
     let txt=run_fetch("https://openrouter.ai/api/v1/chat/completions",Some(&payload),
         &[format!("Authorization: Bearer {}",key),"Content-Type: application/json".into()])?;
-    field_str(&txt,"content").map(|t|t[..t.len().min(3000)].to_string())
+    field_str(&txt,"content").map(|t|trunc(&t,3000).to_string())
 }
 fn teacher_learner(sh:Arc<Shared>){
     let every=env_u64("TEACHER_EVERY_SEC",600);
@@ -657,7 +658,7 @@ fn teacher_learner(sh:Arc<Shared>){
         }
         for (label,text) in texts{
             if budget<=0{break;}
-            let text=&text[..text.len().min(1100)];
+            let text=trunc(&text,1100);
             budget-=text.len() as i64;
             let bi=turn%sh.brains.len(); turn+=1;
             let n=learn_text(&sh,bi,text,&label,true);
@@ -721,12 +722,12 @@ fn feed_names()->Vec<String>{
     v
 }
 fn health_json(sh:&Shared)->String{
-    let books:Vec<String>=sh.brains.iter()
-        .map(|b|format!("\"{}\"",jesc(&b.lock().unwrap().book))).collect();
-    let sources:Vec<String>=sh.brains.iter()
-        .map(|b|format!("\"{}\"",jesc(&b.lock().unwrap().source))).collect();
+    let (mut books,mut sources,mut steps)=(Vec::new(),Vec::new(),0u64);
+    for b in &sh.brains{let b=b.lock().unwrap();steps+=b.steps;
+        books.push(format!("\"{}\"",jesc(&b.book)));
+        sources.push(format!("\"{}\"",jesc(&b.source)));}
     format!("{{\"ok\":true,\"engine\":\"rust\",\"steps\":{},\"reservoirs\":{},\"quantum\":\"qpair+qborn\",\"dim\":{},\"books\":[{}],\"book_count\":{},\"sources\":[{}],\"feed_items_learned\":{},\"feed_polls\":{},\"feeds\":[{}],\"teacher_items_learned\":{},\"teacher_chars_learned\":{},\"teacher_live_configured\":{},\"teacher\":[\"Dolly-15k dialogue (CC BY-SA-3.0, Hugging Face)\",\"OpenAssistant oasst1 dialogue (Apache-2.0, Hugging Face)\",\"OpenRouter :free live teacher (only if OPENROUTER_API_KEY set)\"],\"uptime_sec\":{}}}",
-        sh.total_steps(),sh.brains.len(),DIM,books.join(","),BOOKS.len(),sources.join(","),
+        steps,sh.brains.len(),DIM,books.join(","),BOOKS.len(),sources.join(","),
         *sh.feed_items.lock().unwrap(),*sh.feed_polls.lock().unwrap(),
         feed_names().iter().map(|f|format!("\"{}\"",f)).collect::<Vec<_>>().join(","),
         *sh.t_items.lock().unwrap(),*sh.t_chars.lock().unwrap(),
@@ -796,7 +797,7 @@ fn handle(sh:&Shared,req:&str)->(u16,&'static str,String){
     let (route,query)=path.split_once('?').unwrap_or((path,""));
     let text=query.split('&').find_map(|kv|kv.strip_prefix("text="))
         .map(url_decode).unwrap_or_else(||"the quick brown fox".into());
-    let text=&text[..text.len().min(500)];
+    let text=trunc(&text,500);
     match route{
         "/health"=>(200,"application/json",health_json(sh)),
         "/state"=>(200,"application/json",state_json(sh)),
