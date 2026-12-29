@@ -298,27 +298,47 @@ First diet-merge result (2026-12-29): held-out books **44.15% top-1**
 vs 43.13% for the previous 512 brain; held-out teacher dialogue
 43.86% top-1. See `symbol-bridge/RESULTS-daily-merge.txt`.
 
-## 9. Kaggle weekly GPU sweep
+## 9. Kaggle: daily retrain + weekly scale sweep
 
-Approved 2026-12-29 instead of a third Render account. Kaggle is
+Approved 2026-12-29 instead of a third Render account; Americo chose
+2026-12-30: **daily Kaggle retrain, weekly scale sweep**. Kaggle is
 burst training, not a 24/7 learner — sessions die, there is no
 persistent server — so it does the one job GPU actually helps with:
-the big ridge solves and reservoir sweeps.
+the big ridge solves and reservoir sweeps. Free quota ~30 GPU
+hours/week; queue waits can be hours and are reported honestly.
 
-- Weekly cron `phase-forge-kaggle-weekly`, Sundays ~03:24 SGT,
-  autonomous, no weekly taps.
-- Private GPU kernel `americosimoes/phase-forge-weekly-sweep` runs
-  the same measured daily-merge pipeline at reservoir sizes
-  **640 / 768 / 1024** (qpair+qborn, licence-clean diet) and writes
-  `sweep-results.json`.
-- Results only change the daily-merge reservoir size if held-out
-  accuracy actually improves. Numbers decide.
-- One-time setup: a Kaggle API token must exist on the runner
-  (`~/.kaggle/kaggle.json`). After that, zero taps.
+- **Daily cron `phase-forge-kaggle-daily`, ~03:24 SGT**, autonomous.
+  Private GPU kernel `americosimoes/phase-forge-daily-retrain`
+  retrains the fresh-system webpage brain (n=640, readout flag 915 =
+  qpair+qpair2+qborn + sampled triples/quadruples/quintuples) on the
+  widened diet: rotating 48 of the 600-title Gutenberg catalogue,
+  licence-clean feeds, Dolly/OpenAssistant teacher dialogue. Ridge:
+  float64 Gram accumulation, lambda scaled to the Gram diagonal
+  mean, f32 Cholesky solve with jitter recorded (f64 Cholesky at
+  dim ~19k is infeasible on a T4). Outputs `daily-results.json` +
+  `weights.json`. Held-out Northanger Abbey / A Tale of Two Cities /
+  Oliver Twist are never in the diet.
+- **Regression guard:** Kaggle weights embed into the webpage only
+  if held-out char top-1 (export lambda_rel=0.0005) beats the
+  current fresh embedded baseline in
+  `symbol-bridge/DAILY-REPORT.json`; otherwise report-only, webpage
+  unchanged. If the baseline is still null, report-only and record
+  the score as baseline candidate.
+- **Weekly cron `phase-forge-kaggle-weekly`, Sundays ~03:24 SGT**,
+  autonomous. Private GPU kernel
+  `americosimoes/phase-forge-weekly-sweep` runs the same fresh-system
+  pipeline at reservoir sizes **1024 / 1280 / 1536** (flag 915) and
+  writes `sweep-results.json`. A larger size replaces n=640 only if
+  it beats the daily baseline on both held-out char top-1 and cloze.
+- Kernels are pushed/waited/downloaded via the custom.kaggle
+  connector credential (`~/workspace/phase-forge-kaggle-daily/`);
+  no `~/.kaggle/kaggle.json` needed. First daily run pushed
+  2026-12-30, queued behind the grok-scale kernel.
 
 The live learners gain nothing from GPU — phases already run cheap.
 Kaggle buys faster scaling experiments: bigger reservoirs and more
-quantum pairings tested in hours instead of overnight CPU.
+higher-order phase terms tested in hours instead of overnight CPU.
+
 
 ## 10. GitHub memory (weather heartbeat removed 2026-12-30)
 
