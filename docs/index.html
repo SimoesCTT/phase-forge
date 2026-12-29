@@ -2,7 +2,7 @@
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Phase Forge — AI without a warehouse of GPUs</title>
-<meta name="description" content="Interactive phase-oscillator learning demo. 64 phasors, online learning, no GPU, runs in your browser.">
+<meta name="description" content="Phase Forge live stack monitor and higher-order phase readout. Real Render telemetry, no GPU.">
 <style>
 :root{--bg:#0b0e14;--card:#131926;--ink:#e8ecf4;--mut:#9aa7bd;--gold:#e3b341;--cyan:#4fd1c5;--red:#f26d6d}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 system-ui,sans-serif}
@@ -23,35 +23,14 @@ a{color:var(--cyan)}code{background:#0d1220;padding:2px 6px;border-radius:6px}
 </style></head><body><main>
 <p class="small">SIMOESCTT · OLYSSIPO · PURE RUST CORE · THIS PAGE IS A JAVASCRIPT PORT OF THE SAME MODEL</p>
 <h1>Phase Forge<br><span>AI without a warehouse of GPUs.</span></h1>
-<p class="lede">Live stack monitor: sixty-four oscillators ingest live telemetry from the Phase Forge learners (Render 1 and Render 2 learning rate), synchronise to it, and learn online to predict what comes next. No GPU — the monitor runs in your browser.</p>
-
-<div class="stats">
-<div class="stat"><b id="plv">0.00</b><span>phase synchrony (PLV)</span></div>
-<div class="stat"><b id="rmse">—</b><span>rolling prediction RMSE</span></div>
-<div class="stat"><b id="steps">0</b><span>steps learned</span></div>
-<div class="stat"><b>1,024 B</b><span>oscillator state (64 phasors)</span></div>
-</div>
-
-<div class="grid">
-<section class="card"><h2>The oscillators</h2>
-<canvas id="phasors" width="480" height="480" aria-label="Phasor visualisation"></canvas>
-<p class="small">Each dot is one oscillator: angle = phase, distance from centre = amplitude. Frequencies are mapped from Riemann zeta-zero heights. When the stream has structure, they fall into step.</p></section>
+<p class="lede">Live stack monitor: real telemetry from the Phase Forge learners on Render 1 and Render 2, polled every 5 seconds. Brain reset, 30 December 2026: learned weights were cleared and training was restarted on the higher-order readout.</p>
 
 <section class="card"><h2>Live stack monitor</h2>
 <p class="small" id="stack-live">Connecting to Render 1 and Render 2 telemetry…</p>
+<canvas id="stack-graph" width="640" height="220" aria-label="Live steps and learning-rate graph" style="width:100%;background:#0d1220;border-radius:8px"></canvas>
+<p class="small">Graph: cumulative steps per host (cyan Render 1, gold Render 2) and combined steps/sec (green), sampled every 5 seconds in this browser session.</p>
 <p class="small" id="stack-meta">Merge sync: — · GitHub state: — · Daily retrain 17:22 SGT · Kaggle scale sweep queued · Embedded brain reset 2026-12-30, flag 915</p>
-<label>Coupling between oscillators <span id="coupv">0.12</span></label>
-<input type="range" id="coup" min="0" max="0.5" step="0.01" value="0.12">
-<label>Speed</label>
-<input type="range" id="speed" min="1" max="40" step="1" value="8">
-<div><button id="toggle">Pause</button><button id="reset" class="ghost">Reset monitor</button></div>
-<p class="small" id="status">The oscillators ingest the combined Render learning rate (steps/sec), polled every 5 seconds from both learners. No demonstration signals.</p>
 </section>
-</div>
-
-<section class="card" style="margin-top:16px"><h2>Input vs prediction</h2>
-<canvas id="wave" width="1000" height="260" aria-label="Waveform: input versus prediction"></canvas>
-<p class="small"><span style="color:var(--cyan)">— input</span> &nbsp; <span style="color:var(--gold)">— one-step-ahead prediction</span></p></section>
 
 <section class="card" style="margin-top:16px"><h2>Higher-order readout, live: triples + quadruples + quintuples</h2>
 <p><b>Brain reset, 30 December 2026:</b> learned weights were cleared and training was restarted on the higher-order readout. Two Render learners on two separate accounts read literature in parallel — four brains each, readout dim 3640 (z + qpair + qborn + 250 sampled raw triples + 250 quadruples + 250 quintuples as phase products). Combinations are not tokens: the continuous phase state superposes them implicitly; the readout measures macroscopic observables of it. Both commit to GitHub with the same token, to separate state files (state.json / state2.json) so they never clobber each other. GitHub is the memory.</p>
@@ -90,68 +69,7 @@ a{color:var(--cyan)}code{background:#0d1220;padding:2px 6px;border-radius:6px}
 <script>
 "use strict";
 // JS port of phase-ai-cpu PhaseReservoir (same equations, gamma table).
-const GAMMA=[14.1347251417,21.0220396388,25.0108575801,30.4248761259,32.9350615877,37.5861781588,40.9187190121,43.3270732809,48.0051508812,49.7738324777,52.9703214777,56.4462476970,59.3470440026,60.8317785246,65.1125440481,67.0798105295,69.5464017112,72.0671576740,75.7046906991,77.1448400689,79.3373750202,82.9103808541,84.7354929805,87.4252746131,88.8091112076,92.4918992706,94.6513440405,95.8706342282,98.8311942182,101.3178510057,103.7255380405,105.4466230523,107.1686111843,111.0295355432,111.8746591769,114.3202209155,116.2266803213,118.7907828659,121.3701250026,122.9468292939,124.2568185543,127.5166838796,129.5787041999,131.0876885309,133.4977372026,134.7565097536,138.1160420545,139.7362089522,141.1237074040,143.1118458076,146.0009824868,147.4227653426,150.0535204207,150.9252576122,153.0246938112,156.1129092942,157.5975918179,158.8499881716,161.1889641376,163.0307096873,165.5370691870,167.1844399782,169.0945154375,169.9119764796];
-const N=64, GC=0.73736887808, GS=0.67549029426;
-let rngState=123456789;
-function rnd(){rngState^=rngState<<13;rngState^=rngState>>>17;rngState^=rngState<<5;return ((rngState>>>0)/4294967296);}
-const lo=Math.log(0.03),hi=Math.log(1.4);
-const theta=GAMMA.map(g=>Math.exp(lo+((g-GAMMA[0])/(GAMMA[N-1]-GAMMA[0]))*(hi-lo)));
-const decay=theta.map(t=>Math.min(0.995,Math.max(0.55,1-0.25*t)));
-const gain=Array.from({length:N},()=>(rnd()<0.5?-1:1)*(0.5+rnd()));
-let zr=new Float64Array(N),zi=new Float64Array(N),w=new Float64Array(2*N+1);
-let coupling=0.12,running=true,learning=true,steps=0,t=0,errAcc=0,errN=0;
-let histIn=[],histPred=[];
-// signal generators
-let mg=[1.2],lx=1,ly=1,lz=1,feedIdx=0;
-function nextInput(){t++;
-  return Math.max(-1,Math.min(1,((window.__stackRate||0)-250)/250));}
-function step(u){
-  const pr=zr.slice(),pi=zi.slice(),f=new Float64Array(2*N+1);
-  for(let i=0;i<N;i++){const prev=i===0?N-1:i-1,ct=Math.cos(theta[i]),st=Math.sin(theta[i]);
-    let a=decay[i]*(ct*pr[i]-st*pi[i])+coupling*(GC*pr[prev]-GS*pi[prev])+gain[i]*u;
-    let b=decay[i]*(st*pr[i]+ct*pi[i])+coupling*(GS*pr[prev]+GC*pi[prev]);
-    const s=1/Math.sqrt(1+(a*a+b*b)/4);zr[i]=a*s;zi[i]=b*s;}
-  f.set(zr);f.set(zi,N);f[2*N]=1;return f;
-}
-let prevF=null,prevPred=0;
-function tick(){
-  const u=nextInput();
-  if(prevF!==null){const e=u-prevPred;errAcc+=e*e;errN++;
-    if(learning){let norm=0;for(const v of prevF)norm+=v*v;
-      const lr=0.35/(1+norm);for(let i=0;i<w.length;i++)w[i]+=lr*e*prevF[i];}}
-  const f=step(u);let pred=0;for(let i=0;i<w.length;i++)pred+=w[i]*f[i];
-  prevF=f;prevPred=pred;steps++;
-  histIn.push(u);histPred.push(pred);
-  if(histIn.length>240){histIn.shift();histPred.shift();}
-}
-function draw(){
-  const c=document.getElementById('phasors'),x=c.getContext('2d');
-  x.clearRect(0,0,480,480);x.strokeStyle='#26314a';
-  [70,140,210].forEach(r=>{x.beginPath();x.arc(240,240,r,0,7);x.stroke();});
-  let sr=0,si=0;
-  for(let i=0;i<N;i++){const m=Math.hypot(zr[i],zi[i])||1e-9;
-    sr+=zr[i]/m;si+=zi[i]/m;
-    x.fillStyle=i%8?'#4fd1c5':'#e3b341';
-    x.beginPath();x.arc(240+zr[i]*105,240+zi[i]*105,4,0,7);x.fill();}
-  const plv=Math.hypot(sr,si)/N;
-  document.getElementById('plv').textContent=plv.toFixed(2);
-  document.getElementById('steps').textContent=steps.toLocaleString();
-  document.getElementById('rmse').textContent=errN?Math.sqrt(errAcc/errN).toFixed(3):'—';
-  const wc=document.getElementById('wave'),g=wc.getContext('2d');
-  g.clearRect(0,0,1000,260);g.strokeStyle='#26314a';
-  g.beginPath();g.moveTo(0,130);g.lineTo(1000,130);g.stroke();
-  const plot=(h,col)=>{g.strokeStyle=col;g.lineWidth=2;g.beginPath();
-    h.forEach((v,i)=>{const px=i/(239)*1000,py=130-Math.max(-1.6,Math.min(1.6,v))*75;
-      i?g.lineTo(px,py):g.moveTo(px,py);});g.stroke();};
-  plot(histIn,'#4fd1c5');plot(histPred,'#e3b341');
-}
-function loop(){if(running){const n=parseInt(document.getElementById('speed').value);
-  for(let i=0;i<n;i++)tick();draw();}requestAnimationFrame(loop);}
-document.getElementById('toggle').onclick=e=>{running=!running;e.target.textContent=running?'Pause':'Run';};
-document.getElementById('reset').onclick=()=>{zr.fill(0);zi.fill(0);w.fill(0);steps=0;errAcc=0;errN=0;histIn=[];histPred=[];prevF=null;};
-document.getElementById('coup').oninput=e=>{coupling=parseFloat(e.target.value);
-  document.getElementById('coupv').textContent=coupling.toFixed(2);};
-window.__stackRate=0;window.__stackPrev=null;
+window.__stackRate=0;window.__stackPrev=null;window.__stackHist=[];
 async function pollStack(){
   try{
     const hs=['https://phase-forge.onrender.com/health','https://phase-forge-v4h3.onrender.com/health'];
@@ -160,13 +78,48 @@ async function pollStack(){
     if(window.__stackPrev&&tot>=window.__stackPrev.tot)
       window.__stackRate=(tot-window.__stackPrev.tot)/((now-window.__stackPrev.now)/1000);
     window.__stackPrev={tot:tot,now:now};
+    window.__stackHist.push({t:now,s1:rs[0]?rs[0].steps:null,s2:rs[1]?rs[1].steps:null,rate:window.__stackRate,
+      books:rs.reduce((a,r)=>a+(r?r.books_read:0),0),feeds:rs.reduce((a,r)=>a+(r?r.feed_items_learned:0),0),
+      teacher:rs.reduce((a,r)=>a+(r?r.teacher_items_learned:0),0)});
+    if(window.__stackHist.length>240)window.__stackHist.shift();
+    drawStackGraph();
+    const ms=document.getElementById('merge-status');
+    document.getElementById('stack-meta').textContent=
+      'Merge: '+(ms?ms.textContent:'—')+' · Daily retrain 17:22 SGT · Kaggle scale sweep queued · Embedded brain reset 2026-12-30, flag 915';
     const f=r=>r?('healthy · steps '+r.steps.toLocaleString()+' · uptime '+r.uptime_sec+'s · dim '+r.dim+' · '+r.quantum+' · books '+r.books_read+' · feeds '+r.feed_items_learned+' · teacher '+r.teacher_items_learned):'DOWN / unreachable';
     document.getElementById('stack-live').textContent=
       'Render 1 (SimoesCTT): '+f(rs[0])+' | Render 2 (sudoavenzoar): '+f(rs[1])+
       ' | combined learning rate '+window.__stackRate.toFixed(1)+' steps/sec | polled '+new Date().toLocaleTimeString()+' SGT';
   }catch(e){}
 }
-pollStack();setInterval(pollStack,5000);
+function drawStackGraph(){
+  const c=document.getElementById('stack-graph');if(!c)return;const g=c.getContext('2d');
+  const H=window.__stackHist;g.clearRect(0,0,640,220);
+  if(H.length<2){g.fillStyle='#8b98b8';g.fillText('Collecting live samples…',12,20);return;}
+  const maxS=Math.max(...H.map(h=>Math.max(h.s1||0,h.s2||0)),1);
+  const maxR=Math.max(...H.map(h=>h.rate),1);
+  const line=(get,max,col)=>{g.strokeStyle=col;g.lineWidth=2;g.beginPath();
+    H.forEach((h,i)=>{const v=get(h);if(v===null)return;
+      const px=i/(H.length-1)*620+10,py=200-(v/max)*180;i?g.lineTo(px,py):g.moveTo(px,py);});g.stroke();};
+  line(h=>h.s1,maxS,'#4fd1c5');line(h=>h.s2,maxS,'#e3b341');line(h=>h.rate,maxR,'#7ee787');
+  const last=H[H.length-1];
+  g.fillStyle='#dbe4f5';g.font='13px sans-serif';
+  g.fillText('Render 1 steps '+(last.s1??'down')+' · Render 2 steps '+(last.s2??'down')+
+    ' · '+last.rate.toFixed(1)+' steps/sec · books '+last.books+' · feeds '+last.feeds+' · teacher '+last.teacher,12,16);
+}
+async function pollGithubState(){
+  try{
+    const out=[];
+    for(const f of ['render/state.json','render/state2.json']){
+      const r=await fetch('https://api.github.com/repos/SimoesCTT/phase-forge/commits?path='+f+'&per_page=1');
+      const j=await r.json();
+      if(j&&j[0])out.push(f+' last commit '+new Date(j[0].commit.committer.date).toLocaleString()+' SGT ('+j[0].sha.slice(0,8)+')');
+    }
+    const el=document.getElementById('stack-meta');
+    if(out.length)el.textContent+=' · GitHub state: '+out.join(' · ');
+  }catch(e){}
+}
+pollStack();setInterval(pollStack,5000);pollGithubState();setInterval(pollGithubState,120000);
 loop();
 // both Render learners, live — separate accounts, fetched separately:
 // Render 1 phase-forge.onrender.com (SimoesCTT, commits state to GitHub)
