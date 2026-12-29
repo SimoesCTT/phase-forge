@@ -52,8 +52,16 @@ pub struct Cfg { pub n: usize, pub alpha: f64, pub decay_scale: f64, pub couplin
 //     oscillator's phase is rotated by its partner (CNOT/CZ-style, from
 //     the AERA Quantum gate set h/s/t/cnot), applied every step.
 pub const QPAIR: u8 = 1; pub const QBORN: u8 = 2; pub const QHAD: u8 = 4; pub const QENT: u8 = 8;
+// 16 = multi-offset qpair (2026-12-29, edge mandate): a SECOND tensor-
+// product pairing at offset n/4 (rotated pairs (i, i+n/4 mod n),
+// i in 0..n/2), same four phase sum/difference blocks as QPAIR.
+// QPAIR alone only ever couples oscillator i with i+n/2; the second
+// offset lets cross-phase features see a different slice of the ring
+// for +2n features. Screened held-out before shipping (--screen-qpair2).
+pub const QPAIR2: u8 = 16;
 impl Cfg { pub fn dim(&self)->usize{ 2*self.n+1 + if self.augment{2*self.n}else{0} + if self.square{2*self.n}else{0}
     + if self.quantum & QPAIR != 0 {2*self.n} else {0}
+    + if self.quantum & QPAIR2 != 0 {2*self.n} else {0}
     + if self.quantum & QBORN != 0 {self.n} else {0}
     + if self.quantum & QHAD != 0 {2*self.n} else {0} } }
 
@@ -190,6 +198,19 @@ impl Bridge {
                 f.push(self.zr[i]*self.zr[j] + self.zi[i]*self.zi[j]); }
             for i in 0..half { let j = i + half;
                 f.push(self.zi[i]*self.zr[j] - self.zr[i]*self.zi[j]); }
+        }
+        if self.cfg.quantum & QPAIR2 != 0 {
+            // Multi-offset qpair: rotated pairs (i, i+n/4 mod n).
+            let off = self.cfg.n / 4;
+            let pair = |i: usize| (i, (i + off) % self.cfg.n);
+            for i in 0..half { let (a, j) = pair(i);
+                f.push(self.zr[a]*self.zr[j] - self.zi[a]*self.zi[j]); }
+            for i in 0..half { let (a, j) = pair(i);
+                f.push(self.zr[a]*self.zi[j] + self.zi[a]*self.zr[j]); }
+            for i in 0..half { let (a, j) = pair(i);
+                f.push(self.zr[a]*self.zr[j] + self.zi[a]*self.zi[j]); }
+            for i in 0..half { let (a, j) = pair(i);
+                f.push(self.zi[a]*self.zr[j] - self.zr[a]*self.zi[j]); }
         }
         if self.cfg.quantum & QBORN != 0 {
             // Born-rule probabilities |z_i|^2.
@@ -492,6 +513,30 @@ fn main() {
     // everything Render ingests (24 Gutenberg books, licence-clean
     // feeds, Dolly/OpenAssistant teacher dialogue) plus Aegis and
     // Americo's literature. retrain_daily.py builds the manifest.
+    if std::env::args().any(|a| a == "--screen-qpair2") {
+        // Multi-offset qpair screen (2026-12-29): current winner
+        // (qpair+qborn) vs +second offset vs second offset alone.
+        // Same split, stride, lambda; validation picks, test reported.
+        let stride: usize = std::env::args().find_map(|a| a.strip_prefix("--stride=").and_then(|v| v.parse().ok())).unwrap_or(4);
+        let nn: usize = std::env::args().find_map(|a| a.strip_prefix("--n=").and_then(|v| v.parse().ok())).unwrap_or(384);
+        let only: Vec<String> = std::env::args().find_map(|a| a.strip_prefix("--only=").map(|v| v.split(',').map(|x| x.to_string()).collect())).unwrap_or_default();
+        for (name, q) in [("qpair+qborn", QPAIR | QBORN),
+                          ("qpair+qpair2+qborn", QPAIR | QPAIR2 | QBORN),
+                          ("qpair2+qborn", QPAIR2 | QBORN)] {
+            if !only.is_empty() && !only.iter().any(|o| o == name) { continue; }
+            let cfg = Cfg { n: nn, alpha: 2.0, decay_scale: 0.75, coupling: 0.10,
+                            augment: true, square: true, pair_tri: true,
+                            quantum: q, phase_tokens: true };
+            let t1 = Instant::now();
+            let col = collect_stride(cfg, &ids, train_end, val_end, stride);
+            let ro = Readout::fit(&col.xtx, &col.xty, 10.0);
+            let (v1, v5) = accuracy(&ro, &col.val_f, col.dim, &col.val_t);
+            let (e1, e5) = accuracy(&ro, &col.test_f, col.dim, &col.test_t);
+            println!("SCREEN-QPAIR2 n={} stride={} {:20} q={:2} dim={} weights={} val {:.4}/{:.4} test {:.4}/{:.4} elapsed {:?}",
+                nn, stride, name, q, col.dim, col.dim * n_sym(), v1, v5, e1, e5, t1.elapsed());
+        }
+        return;
+    }
     if std::env::args().any(|a| a == "--screen-merge") {
         let stride: usize = std::env::args().find_map(|a| a.strip_prefix("--stride=").and_then(|v| v.parse().ok())).unwrap_or(4);
         for (nn, pt) in [(512usize, false), (512, true), (640, true), (768, true)] {
@@ -515,9 +560,11 @@ fn main() {
         let nn: usize = arg("--n=").and_then(|v| v.parse().ok()).unwrap_or(640);
         let lambda: f64 = arg("--lambda=").and_then(|v| v.parse().ok()).unwrap_or(10.0);
         let manifest = arg("--manifest=").unwrap_or_else(|| "corpus/daily-manifest.tsv".into());
+        // Multi-offset qpair shipped 2026-12-29 (screen-qpair2):
+        // 384 val +1.09/test +0.90, 640 val +0.25/test +0.80 top-1.
         let cfg = Cfg { n: nn, alpha: 2.0, decay_scale: 0.75, coupling: 0.10,
                         augment: true, square: true, pair_tri: true,
-                        quantum: QPAIR | QBORN, phase_tokens: true };
+                        quantum: QPAIR | QPAIR2 | QBORN, phase_tokens: true };
         let d = cfg.dim();
         let mut col = Collected { xtx: vec![vec![0.0; d]; d],
             xty: vec![vec![0.0; n_sym()]; d], val_f: vec![], val_t: vec![],
@@ -871,7 +918,7 @@ mod tests {
         // AERA Quantum flags: feature length matches dim for every
         // combination; entangling coupling changes the phase state.
         for q in [0u8, QPAIR, QBORN, QHAD, QPAIR | QBORN, QENT, QENT | QPAIR,
-                  QPAIR | QBORN | QHAD | QENT] {
+                  QPAIR | QBORN | QHAD | QENT, QPAIR | QPAIR2 | QBORN, QPAIR2 | QBORN] {
             let cfg = Cfg { n: 64, alpha: 2.0, decay_scale: 0.75, coupling: 0.1,
                             augment: true, square: true, pair_tri: true, quantum: q, phase_tokens: false };
             let mut b = Bridge::new(cfg);

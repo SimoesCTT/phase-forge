@@ -287,7 +287,7 @@ const BRIDGE = {"alphabet": " abcdefghijklmnopqrstuvwxyz0123456789.,;:!?'-()/\n\
       if(pair){ a+=BRIDGE.alpha*0.7*pair[0][i]; b+=BRIDGE.alpha*0.7*pair[1][i]; }
       if(tri){ a+=BRIDGE.alpha*0.5*tri[0][i]; b+=BRIDGE.alpha*0.5*tri[1][i]; }
       const s=1/Math.sqrt(1+(a*a+b*b)/4); zr[i]=a*s; zi[i]=b*s; }
-    const dim=2*n+1+(BRIDGE.augment?2*n:0)+(BRIDGE.square?2*n:0)+((BRIDGE.quantum&1)?2*n:0)+((BRIDGE.quantum&2)?n:0);
+    const dim=2*n+1+(BRIDGE.augment?2*n:0)+(BRIDGE.square?2*n:0)+((BRIDGE.quantum&1)?2*n:0)+((BRIDGE.quantum&16)?2*n:0)+((BRIDGE.quantum&2)?n:0);
     const f=new Float64Array(dim);
     f.set(zr); f.set(zi,n);
     let off=2*n;
@@ -301,6 +301,15 @@ const BRIDGE = {"alphabet": " abcdefghijklmnopqrstuvwxyz0123456789.,;:!?'-()/\n\
       for(let i=0;i<half;i++){ const j=i+half; f[off+half+i]=zr[i]*zi[j]+zi[i]*zr[j]; }
       for(let i=0;i<half;i++){ const j=i+half; f[off+2*half+i]=zr[i]*zr[j]+zi[i]*zi[j]; }
       for(let i=0;i<half;i++){ const j=i+half; f[off+3*half+i]=zi[i]*zr[j]-zr[i]*zi[j]; }
+      off+=2*n; }
+    // Multi-offset qpair (flag 16, 2026-12-29): second pairing at
+    // offset n/4, rotated pairs (i, i+n/4 mod n), same block order
+    // as Rust. Gated on the flag: older brains are unaffected.
+    if (BRIDGE.quantum&16){ const half=n/2, poff=n/4;
+      for(let i=0;i<half;i++){ const j=(i+poff)%n; f[off+i]=zr[i]*zr[j]-zi[i]*zi[j]; }
+      for(let i=0;i<half;i++){ const j=(i+poff)%n; f[off+half+i]=zr[i]*zi[j]+zi[i]*zr[j]; }
+      for(let i=0;i<half;i++){ const j=(i+poff)%n; f[off+2*half+i]=zr[i]*zr[j]+zi[i]*zi[j]; }
+      for(let i=0;i<half;i++){ const j=(i+poff)%n; f[off+3*half+i]=zi[i]*zr[j]-zr[i]*zi[j]; }
       off+=2*n; }
     if (BRIDGE.quantum&2){ for(let i=0;i<n;i++) f[off+i]=zr[i]*zr[i]+zi[i]*zi[i]; off+=n; }
     f[dim-1]=1;

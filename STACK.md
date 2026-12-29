@@ -18,6 +18,15 @@ Phase Forge is **not for sale** in any store. It was pulled from
 Payhip, itch.io and every other download store on 2026-12-29. This
 repository is its home.
 
+**Mandate (Americo, 2026-12-29):** "Pay close attention to this
+project because this is the future... personal owned AI on edge
+devices.... just as powerful or more powerful than what's in the
+market. Phase is the key to this." Phase Forge is therefore built
+as personal, owned, edge AI: phase-native, CPU-only, small enough
+for a phone/laptop file, learned continuously by its owner — with
+accuracy, size and latency all measured, and improvements shipped
+only when held-out numbers win.
+
 ---
 
 ## 1. The idea in one paragraph
@@ -369,8 +378,8 @@ legal hook, not physical clone prevention — stated plainly.
 ## 16. Roadmap
 
 1. Words, then dialogue, then code — in that order.
-2. Quantum literature held-out run; multi-offset qpair pairings;
-   denser literature stride.
+2. Quantum literature held-out run; denser literature stride.
+   (Multi-offset qpair pairings: shipped 2026-12-29, see below.)
 3. Kaggle sweep verdict on 768/1024 oscillators.
 4. Rigorous heartbeat benchmark vs persistence, seasonal persistence
    and a matched ESN (TrialGate protocol first, findings before
@@ -382,3 +391,24 @@ legal hook, not physical clone prevention — stated plainly.
 
 © Americo Simoes / OLYSSIPO. Phase Forge is Americo's flagship
 phase-AI project, maintained and reported daily.
+
+## 17. Multi-offset qpair (2026-12-29, edge mandate)
+
+First improvement under the edge mandate. QPAIR only ever coupled
+oscillator `i` with `i+n/2`. **QPAIR2** (quantum flag 16) adds a
+second tensor-product pairing at offset `n/4` (rotated pairs
+`(i, i+n/4 mod n)`), same phase sum/difference blocks, +2n features.
+Screened on Aegis held-out split, train stride 4, lambda 10
+(`symbol-bridge/RESULTS-qpair2.txt`, `--screen-qpair2`):
+
+| n | current val/test top-1 | multi-offset val/test top-1 |
+|---|---|---|
+| 384 | 49.66% / 49.99% | **50.75% / 50.89%** |
+| 640 | 50.95% / 51.36% | **51.20% / 52.16%** |
+
+Top-1 rose at both sizes (+0.90 and +0.80 test points); top-5 fell
+slightly (~1 point) — stated plainly. Shipped in the daily retrain
+(quantum flag 19) and the webpage JS (flag-gated, so the previous
+brain kept working until the retrain embedded). Edge cost at 640:
+492,870 int8 weights (~493 KB) — still one small file on CPU.
+The daily held-out guard remains the final gate on the full diet.
