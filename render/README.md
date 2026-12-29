@@ -146,3 +146,13 @@ in-browser, and blends scores per character with its embedded ridge
 brain (0.70·z(embedded) + 0.30·z(Render ensemble); measured held-out
 books 45.94% → 46.29% top-1). The daily diet retrain still refreshes
 the embedded brain. See `symbol-bridge/RESULTS-continuous-merge.txt`.
+
+## QTRI triples applied (2026-12-30)
+Both learners' NLMS readout is now dim 4640: the original 640
+(z + qpair + qborn) plus 1000 fixed sampled raw triples as phase
+products (+ last-conjugated variant), identical hash maths in the
+Rust learner, Python fallback and webpage continuous-merge mirror.
+Old dim-640 state migrates losslessly per row — every learned
+weight and step preserved, triple block zero-initialised, learning
+online from there. Screen that prompted it: cloze 29.25% vs 28.92%
+baseline, char top-1 lower (symbol-bridge/RESULTS-grok-readout.txt).

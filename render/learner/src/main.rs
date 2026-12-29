@@ -18,7 +18,26 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 const ALPHABET: &[u8] = b" abcdefghijklmnopqrstuvwxyz0123456789.,;:!?'-()/\n\"_=#*+<>[]{}|&%$@\\`~^";
 const NSYM: usize = 70;
 const N: usize = 128;
-const DIM: usize = 640; // z 2N + qpair 2N + qborn N
+const DIM: usize = 4640; // z 2N + qpair 2N + qborn N (=640) + QTRI 4*1000 sampled raw triples
+const TUPLE_M: usize = 1000;
+/// Deterministic hash uniform in [0,1), identical in bridge/JS/Python.
+fn hash_uniform(seed: u32, a: usize, b: usize) -> f64 {
+    let mut h: u32 = seed ^ (a as u32).wrapping_mul(0x9E3779B1)
+        ^ (b as u32).wrapping_mul(0x85EBCA6B);
+    h ^= h >> 15; h = h.wrapping_mul(0x2C1B3C6D);
+    h ^= h >> 12; h = h.wrapping_mul(0x297A2D39);
+    h ^= h >> 15;
+    h as f64 / 4294967296.0
+}
+fn tuple_index(t: usize, k: usize, ord: usize, n: usize) -> usize {
+    let seed = 0x51AB3u32.wrapping_add((ord as u32) * 0x1000193);
+    let mut idx = (hash_uniform(seed, t, k) * n as f64) as usize % n;
+    for kk in 0..k {
+        let raw = (hash_uniform(seed, t, kk) * n as f64) as usize % n;
+        if idx == raw { idx = (idx + 1 + k) % n; }
+    }
+    idx
+}
 const ALPHA: f64 = 2.0;
 const COUPLING: f64 = 0.16;
 const LR: f64 = 0.05;
@@ -286,6 +305,7 @@ struct Brain {
     code_r: Vec<[f64; N]>, code_i: Vec<[f64; N]>,
     zr: [f64; N], zi: [f64; N],
     w: Vec<f64>, // NSYM x DIM row-major
+    tri: Vec<[usize;3]>, // QTRI sampled triple indices (precomputed)
     steps: u64, correct: u64, offset: usize, commits: u64,
     book: String, source: String, book_id: u32, catalogue_idx: i64,
 }
@@ -305,7 +325,10 @@ impl Brain {
             let p = codebook_phase(s,i) + if seed==0 {0.0} else {sh};
             code_r[s][i] = p.cos(); code_i[s][i] = p.sin();
         }}
-        Brain { seed, cos_t, sin_t, decay, code_r, code_i,
+        let tri: Vec<[usize;3]> = (0..TUPLE_M)
+            .map(|t| [tuple_index(t,0,3,N), tuple_index(t,1,3,N), tuple_index(t,2,3,N)])
+            .collect();
+        Brain { seed, cos_t, sin_t, decay, code_r, code_i, tri,
             zr:[0.0;N], zi:[0.0;N], w: vec![0.0; NSYM*DIM],
             steps:0, correct:0, offset:0, commits:0,
             book:String::new(), source:String::new(), book_id:0, catalogue_idx:-1 }
@@ -337,6 +360,27 @@ impl Brain {
             f[3*N+half+i] = b*c-a*d;       // qpair z_i*conj(z_j) im
         }
         for i in 0..N { f[4*N+i] = self.zr[i]*self.zr[i]+self.zi[i]*self.zi[i]; } // qborn
+        // QTRI (2026-12-30, Americo order, applied stack-wide): 1000
+        // fixed sampled raw triples as phase products + last-conjugated
+        // variant, blocks prod_r/prod_i/conj_r/conj_i — identical maths
+        // and order to symbol-bridge QTRI (flag 128) and the webpage JS.
+        // Combinations are not tokens: the phase state superposes them
+        // implicitly; these are measurements of it. New weights are
+        // zero-initialised on state migration, so prior learning is
+        // preserved exactly and triples learn online from here.
+        let base = 5*N;
+        for (t, idx) in self.tri.iter().enumerate() {
+            let (mut ar, mut ai) = (1.0f64, 0.0f64);
+            let (mut br, mut bi) = (1.0f64, 0.0f64);
+            for (k, &i) in idx.iter().enumerate() {
+                let (zr, zi) = (self.zr[i], self.zi[i]);
+                let nr = ar*zr - ai*zi; ai = ar*zi + ai*zr; ar = nr;
+                let z2 = if k == 2 { -zi } else { zi };
+                let nr = br*zr - bi*z2; bi = br*z2 + bi*zr; br = nr;
+            }
+            f[base+t] = ar; f[base+TUPLE_M+t] = ai;
+            f[base+2*TUPLE_M+t] = br; f[base+3*TUPLE_M+t] = bi;
+        }
     }
     fn scores(&self, f:&[f64;DIM]) -> [f64;NSYM] {
         let mut sc=[0.0;NSYM];
@@ -554,7 +598,7 @@ fn b64(data:&[u8])->String{
 }
 fn brain_state_json(b:&Brain,with_w:bool)->String{
     let acc=if b.steps>0{b.correct as f64/b.steps as f64}else{0.0};
-    let mut s=format!("{{\"steps\":{},\"correct\":{},\"accuracy\":{:.4},\"book\":\"{}\",\"source\":\"{}\",\"offset\":{},\"commits\":{},\"book_id\":{},\"catalogue_idx\":{},\"seed\":{},\"updated_unix\":{},\"quantum\":\"qpair+qborn\",\"dim\":{},\"engine\":\"rust\"",
+    let mut s=format!("{{\"steps\":{},\"correct\":{},\"accuracy\":{:.4},\"book\":\"{}\",\"source\":\"{}\",\"offset\":{},\"commits\":{},\"book_id\":{},\"catalogue_idx\":{},\"seed\":{},\"updated_unix\":{},\"quantum\":\"qpair+qborn+qtri\",\"dim\":{},\"engine\":\"rust\"",
         b.steps,b.correct,acc,jesc(&b.book),jesc(&b.source),b.offset,b.commits,b.book_id,b.catalogue_idx,b.seed,now(),DIM);
     if with_w{
         s.push_str(",\"W\":[");
@@ -569,7 +613,7 @@ fn brain_state_json(b:&Brain,with_w:bool)->String{
         }
         s.push(']');
     }
-    s.push_str(",\"note\":\"Phase Forge Render learner (Rust core): 128 phasors, AERA Quantum qpair+qborn, NLMS readout, licence-clean diet. GitHub is its memory.\"}");
+    s.push_str(",\"note\":\"Phase Forge Render learner (Rust core): 128 phasors, AERA Quantum qpair+qborn+qtri, NLMS readout, licence-clean diet. GitHub is its memory.\"}");
     s
 }
 fn load_state(sh:&Shared){
@@ -584,7 +628,9 @@ fn load_state(sh:&Shared){
         let w=json_nums_after(&full,"W");
         let mut b=sh.brains[bi].lock().unwrap();
         if w.len()>=NSYM*DIM{ b.w=w[..NSYM*DIM].to_vec(); }
-        else if !w.is_empty(){ // migrate narrower readout by zero-pad per row
+        else if !w.is_empty(){ // migrate narrower readout (e.g. dim-640
+            // pre-QTRI state) by zero-pad per row: every learned weight
+            // and step preserved, new QTRI block starts at exactly 0
             let row=w.len()/NSYM;
             for r in 0..NSYM{ for c in 0..row.min(DIM){ b.w[r*DIM+c]=w[r*row+c]; } }
         }
@@ -1006,7 +1052,7 @@ fn health_json(sh:&Shared)->String{
     for b in &sh.brains{let b=b.lock().unwrap();steps+=b.steps;
         books.push(format!("\"{}\"",jesc(&b.book)));
         sources.push(format!("\"{}\"",jesc(&b.source)));}
-    format!("{{\"ok\":true,\"engine\":\"rust\",\"steps\":{},\"reservoirs\":{},\"quantum\":\"qpair+qborn\",\"dim\":{},\"books\":[{}],\"book_count\":{},\"books_read\":{},\"sources\":[{}],\"feed_items_learned\":{},\"feed_polls\":{},\"feeds\":[{}],\"teacher_items_learned\":{},\"teacher_chars_learned\":{},\"teacher_live_configured\":{},\"teacher\":[\"Dolly-15k dialogue (CC BY-SA-3.0, Hugging Face)\",\"OpenAssistant oasst1 dialogue (Apache-2.0, Hugging Face)\",\"OpenRouter :free live teacher (only if OPENROUTER_API_KEY set)\"],\"uptime_sec\":{}}}",
+    format!("{{\"ok\":true,\"engine\":\"rust\",\"steps\":{},\"reservoirs\":{},\"quantum\":\"qpair+qborn+qtri\",\"dim\":{},\"books\":[{}],\"book_count\":{},\"books_read\":{},\"sources\":[{}],\"feed_items_learned\":{},\"feed_polls\":{},\"feeds\":[{}],\"teacher_items_learned\":{},\"teacher_chars_learned\":{},\"teacher_live_configured\":{},\"teacher\":[\"Dolly-15k dialogue (CC BY-SA-3.0, Hugging Face)\",\"OpenAssistant oasst1 dialogue (Apache-2.0, Hugging Face)\",\"OpenRouter :free live teacher (only if OPENROUTER_API_KEY set)\"],\"uptime_sec\":{}}}",
         steps,sh.brains.len(),DIM,books.join(","),BOOKS.len(),sh.books_read.lock().unwrap().len(),sources.join(","),
         *sh.feed_items.lock().unwrap(),*sh.feed_polls.lock().unwrap(),
         feed_names().iter().map(|f|format!("\"{}\"",f)).collect::<Vec<_>>().join(","),
@@ -1090,7 +1136,7 @@ fn weights_json(sh:&Shared)->String{
         format!("{{\"seed\":{},\"steps\":{},\"scale\":{:.10},\"w_b64\":\"{}\"}}",
             b.seed,b.steps,scale,b64(&bytes))
     }).collect();
-    format!("{{\"steps\":{},\"reservoirs\":{},\"n\":{},\"dim\":{},\"nsym\":{},\"quantum\":\"qpair+qborn\",\"updated_unix\":{},\"brains\":[{}]}}",
+    format!("{{\"steps\":{},\"reservoirs\":{},\"n\":{},\"dim\":{},\"nsym\":{},\"quantum\":\"qpair+qborn+qtri\",\"updated_unix\":{},\"brains\":[{}]}}",
         sh.total_steps(),sh.brains.len(),N,DIM,NSYM,now(),brains.join(","))
 }
 fn handle(sh:&Shared,req:&str)->(u16,&'static str,String){
@@ -1178,6 +1224,24 @@ mod tests{
         let ids:HashSet<u32>=BOOKS.iter().map(|b|b.0).collect();
         assert_eq!(ids.len(),BOOKS.len());
         for held in [121u32,98,730]{assert!(!ids.contains(&held));}
+    }
+    #[test]
+    fn qtri_dim_and_zero_init_migration(){
+        assert_eq!(DIM, 640 + 4*TUPLE_M);
+        let mut b = Brain::new(0);
+        assert_eq!(b.tri.len(), TUPLE_M);
+        for idx in &b.tri { assert!(idx.iter().all(|&i| i < N)); }
+        b.step(1);
+        let mut f = [0.0; DIM]; b.features(&mut f);
+        assert!(f[640..].iter().any(|v| *v != 0.0));
+        // old dim-640 row zero-pads losslessly into the new readout
+        let old: Vec<f64> = (0..NSYM*640).map(|i| i as f64 * 0.001).collect();
+        let row = old.len()/NSYM;
+        for r in 0..NSYM{ for c in 0..row.min(DIM){ b.w[r*DIM+c]=old[r*row+c]; } }
+        for r in 0..NSYM{
+            assert_eq!(b.w[r*DIM+639], old[r*640+639]);
+            assert!(b.w[r*DIM+640..(r+1)*DIM].iter().all(|v| *v == 0.0));
+        }
     }
     #[test]
     fn shards_partition_catalogue_without_overlap(){

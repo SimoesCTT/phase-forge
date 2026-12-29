@@ -20,7 +20,7 @@ dialogue plays (Project Gutenberg), RSS/Atom tech+science feeds
 (NASA/NIST US-government public domain, PLOS/eLife CC BY, Rust blog
 MIT/Apache, Stack Overflow CC BY-SA), and Americo's own repo docs —
 learns online (symbol -> phases -> symbol, NLMS readout only, CPU,
-AERA Quantum qpair+qborn features: tensor-product pair terms and
+AERA Quantum qpair+qborn+qtri features: tensor-product pair terms and
 Born-rule |z|^2, the measured winner in the Rust bridge),
 no GPU, no backprop), and periodically commits its learned state
 back to GitHub (SimoesCTT/phase-forge, render/state.json) — GitHub
@@ -427,7 +427,21 @@ THETA = [math.exp(_lo + i / (N - 1) * (_hi - _lo)) for i in range(N)]
 COS_T = [math.cos(t) for t in THETA]; SIN_T = [math.sin(t) for t in THETA]
 DECAY = [min(0.995, max(0.5, 1.0 - DECAY_SCALE * t)) for t in THETA]
 GC, GS = 0.73736887808, 0.67549029426  # golden angle
-DIM = 2 * N + 2 * N + N  # z (2N) + qpair (2N) + qborn (N) = 640
+DIM = 2 * N + 2 * N + N + 4000  # z+qpair+qborn+qtri (=640) + QTRI 4*1000 triples = 4640
+def _hash_uniform(seed, a, b):
+    h = (seed ^ ((a * 0x9E3779B1) & 0xFFFFFFFF) ^ ((b * 0x85EBCA6B) & 0xFFFFFFFF)) & 0xFFFFFFFF
+    h ^= h >> 15; h = (h * 0x2C1B3C6D) & 0xFFFFFFFF
+    h ^= h >> 12; h = (h * 0x297A2D39) & 0xFFFFFFFF
+    h ^= h >> 15
+    return h / 4294967296.0
+def _tuple_index(t, k, ord_, n):
+    seed = (0x51AB3 + ord_ * 0x1000193) & 0xFFFFFFFF
+    idx = int(_hash_uniform(seed, t, k) * n) % n
+    for kk in range(k):
+        if idx == int(_hash_uniform(seed, t, kk) * n) % n:
+            idx = (idx + 1 + k) % n
+    return idx
+TRI = [tuple(_tuple_index(t, k, 3, N) for k in range(3)) for t in range(1000)]
 
 def sym_id(c):
     i = ALPHABET.find(c.lower())
@@ -462,7 +476,16 @@ class Brain:
         f += [zr[i]*zr[i+half] + zi[i]*zi[i+half] for i in range(half)]
         f += [zi[i]*zr[i+half] - zr[i]*zi[i+half] for i in range(half)]
         f += [zr[i]*zr[i] + zi[i]*zi[i] for i in range(N)]
-        return f
+        # QTRI sampled raw triples (same maths/order as Rust learner)
+        pr, pi, cr, ci = [], [], [], []
+        for idx in TRI:
+            ar, ai, br, bi = 1.0, 0.0, 1.0, 0.0
+            for k, i in enumerate(idx):
+                ar, ai = ar*zr[i]-ai*zi[i], ar*zi[i]+ai*zr[i]
+                z2 = -zi[i] if k == 2 else zi[i]
+                br, bi = br*zr[i]-bi*z2, br*z2+bi*zr[i]
+            pr.append(ar); pi.append(ai); cr.append(br); ci.append(bi)
+        return f + pr + pi + cr + ci
     def step(self, sym):
         pr, pi = self.zr[:], self.zi[:]
         for i in range(N):
@@ -511,9 +534,9 @@ class Brain:
                     json.dumps([[round(x, 5) for x in r] for r in self.W]).encode()
                 ).hexdigest()[:16],
                 "W": [[round(x, 4) for x in r] for r in self.W],
-                "quantum": "qpair+qborn", "dim": DIM,
+                "quantum": "qpair+qborn+qtri", "dim": DIM,
                 "note": "Phase Forge Render learner: 128 phasors, AERA Quantum "
-                        "qpair+qborn features, NLMS readout, public-domain "
+                        "qpair+qborn+qtri features, NLMS readout, public-domain "
                         "literature. GitHub is its memory."}
     def load(self, st):
         if st.get("W") and len(st["W"]) == NSYM:
@@ -1098,7 +1121,7 @@ class H(BaseHTTPRequestHandler):
         u = urlparse(self.path); q = parse_qs(u.query)
         if u.path == "/health":
             fs = feed_summary(); ts = teacher_summary()
-            self.send_json({"ok": True, "steps": total_steps(), "reservoirs": len(BRAINS), "quantum": "qpair+qborn", "dim": DIM, "books": [b.book for b in BRAINS], "book_count": len(BOOKS), "books_read": len(BOOKS_READ), "sources": [b.source for b in BRAINS], "feed_items_learned": fs["items_learned"], "feed_polls": fs["polls"], "feeds": fs["feeds"], "teacher_items_learned": ts["items_learned"], "teacher_chars_learned": ts["chars_learned"], "teacher_live_configured": ts["live_configured"], "teacher": ts["sources"]})
+            self.send_json({"ok": True, "steps": total_steps(), "reservoirs": len(BRAINS), "quantum": "qpair+qborn+qtri", "dim": DIM, "books": [b.book for b in BRAINS], "book_count": len(BOOKS), "books_read": len(BOOKS_READ), "sources": [b.source for b in BRAINS], "feed_items_learned": fs["items_learned"], "feed_polls": fs["polls"], "feeds": fs["feeds"], "teacher_items_learned": ts["items_learned"], "teacher_chars_learned": ts["chars_learned"], "teacher_live_configured": ts["live_configured"], "teacher": ts["sources"]})
         elif u.path == "/state":
             st={"reservoirs":len(BRAINS),"steps":total_steps(),"feed":feed_summary(),"teacher":teacher_summary(),
             "book_count":len(BOOKS),"books_read":len(BOOKS_READ),"feed_licences":{**{f[0]:f[2] for f in FEEDS}, **dict(EXTRA_SOURCES)},

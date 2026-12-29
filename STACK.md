@@ -521,11 +521,17 @@ budget-matched ~+4k features/arm, lambda 100): baseline cloze
 sampled triples **29.25% / 41.95%** (semantics up, char down);
 offsets, random pairs, raw quadruples and p16 quadruples all worse
 on both. Neither projection nor triples beats baseline on both
-metrics, so production stays flag 19 and the new measurements ship
-as opt-in code: Rust flags QPROJ=64 / QTRI=128 / QQUAD=256 /
-QQUINT=512, identical webpage JS feature maths, daily retrain
-`PF_QUANTUM` wiring behind the held-out regression guard. Render
-learner not wired: fixed DIM=640 NLMS state + continuous-merge JS
-mirror would both change and dilute learned weights for an
-unproven feature. Full table, condition numbers and limits:
+metrics. On Americo's order the same day ("apply it to Render 1
+and 2 and GitHub and webpage; Kaggle we sort after") raw triples
+were then **applied live across the whole stack**, semantics-first,
+with the char cost stated plainly: daily retrain default quantum
+147 (19+QTRI) behind the held-out regression guard; embedded
+webpage brain flag 147 with the triple block zero-initialised
+(generation unchanged until the daily retrain trains it); both
+Render learners dim 640→4640 (1000 sampled triples, identical
+hash maths in Rust learner, Python fallback and webpage JS mirror),
+old state migrating losslessly per row with the QTRI block at
+exactly zero and all learned weights/steps preserved, learning
+triples online from there. QPROJ/QQUAD/QQUINT remain opt-in flags
+(64/256/512). Full table, condition numbers and limits:
 `symbol-bridge/RESULTS-grok-readout.txt`.

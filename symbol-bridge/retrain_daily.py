@@ -126,13 +126,15 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--n", type=int, default=640)
     ap.add_argument("--lambda", dest="lam", type=float, default=10.0)
-    # Readout flags (2026-12-30): default production 19
-    # (qpair+qpair2+qborn). PF_QUANTUM / --quantum can select the
-    # projection/sampled-product measurements (64=QPROJ, 128=QTRI,
-    # 256=QQUAD, 512=QQUINT, added to 19); the held-out regression
+    # Readout flags (2026-12-30): production default 147 =
+    # 19 (qpair+qpair2+qborn) + 128 QTRI sampled raw triples, applied
+    # stack-wide on Americo's order after the readout screen (cloze
+    # 29.25 vs 28.92 baseline, char top-1 lower — see
+    # RESULTS-grok-readout.txt). PF_QUANTUM / --quantum can override
+    # (64=QPROJ, 256=QQUAD, 512=QQUINT); the held-out regression
     # guard below still decides whether the brain embeds.
     ap.add_argument("--quantum", type=int,
-                    default=int(os.environ.get("PF_QUANTUM", "19")))
+                    default=int(os.environ.get("PF_QUANTUM", "147")))
     ap.add_argument("--skip-fetch", action="store_true",
                     help="reuse cached corpus/daily + heldout")
     ap.add_argument("--force", action="store_true",
