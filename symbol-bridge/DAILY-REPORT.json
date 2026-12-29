@@ -2,41 +2,22 @@
  "date": "2026-12-29",
  "n": 640,
  "lambda": 10.0,
- "renders": [
-  {
-   "url": "https://phase-forge.onrender.com",
-   "steps": 239993,
-   "feed_items_learned": 71,
-   "teacher_items_learned": 67,
-   "teacher_chars_learned": 28677,
-   "books": [
-    "Pygmalion (play)",
-    "Romeo and Juliet (play)",
-    "Pride and Prejudice",
-    "Frankenstein"
-   ]
-  },
-  {
-   "url": "https://phase-forge-v4h3.onrender.com",
-   "steps": 240972,
-   "feed_items_learned": 71,
-   "teacher_items_learned": 68,
-   "teacher_chars_learned": 29588,
-   "books": [
-    "Pride and Prejudice",
-    "Frankenstein",
-    "Alice's Adventures in Wonderland",
-    "Sherlock Holmes"
-   ]
-  }
- ],
- "errors": {},
- "github_state_steps": 234547,
+ "renders": [],
+ "errors": {
+  "https://phase-forge.onrender.com": "HTTP Error 502: Bad Gateway",
+  "https://phase-forge-v4h3.onrender.com": "HTTP Error 502: Bad Gateway"
+ },
+ "github_state_steps": 832646,
  "teacher_offsets": {
-  "dolly_offset": 5257,
-  "oasst_offset": 50662,
-  "items_learned": 56,
-  "chars_learned": 25533
+  "dolly_offset": 5623,
+  "oasst_offset": 53590,
+  "items_learned": 441,
+  "chars_learned": 176892
+ },
+ "feed_items_fetched": 79,
+ "teacher_rows": {
+  "dolly": 400,
+  "oasst": 400
  },
  "manifest": [
   [
@@ -168,73 +149,73 @@
  ],
  "train_log": [
   "corpus 116747 chars, alphabet 70, train<81722 val<95732 test 21015",
-  "DAILY diet corpus/americo.txt chars=116747 stride=4 elapsed 232.938074805s",
-  "DAILY diet corpus/literature-train.txt chars=3078681 stride=100 elapsed 268.02856681s",
-  "DAILY diet corpus/literature-test.txt chars=330000 stride=100 elapsed 28.494517185s",
-  "DAILY diet corpus/daily/book-158.txt chars=150000 stride=200 elapsed 6.999067053s",
-  "DAILY diet corpus/daily/book-161.txt chars=150000 stride=200 elapsed 7.027436203s",
-  "DAILY diet corpus/daily/book-105.txt chars=150000 stride=200 elapsed 7.071857793s",
-  "DAILY diet corpus/daily/book-1260.txt chars=150000 stride=200 elapsed 6.974597885s",
-  "DAILY diet corpus/daily/book-768.txt chars=150000 stride=200 elapsed 6.886798852s",
-  "DAILY diet corpus/daily/book-345.txt chars=150000 stride=200 elapsed 7.077342836s",
-  "DAILY diet corpus/daily/book-174.txt chars=150000 stride=200 elapsed 7.054311217s",
-  "DAILY diet corpus/daily/book-35.txt chars=150000 stride=200 elapsed 7.009560782s",
-  "DAILY diet corpus/daily/book-36.txt chars=150000 stride=200 elapsed 6.948528791s",
-  "DAILY diet corpus/daily/book-74.txt chars=150000 stride=200 elapsed 7.368846669s",
-  "DAILY diet corpus/daily/book-514.txt chars=150000 stride=200 elapsed 7.002769036s",
-  "DAILY diet corpus/daily/book-120.txt chars=150000 stride=200 elapsed 6.947626025s",
-  "DAILY diet corpus/daily/book-12.txt chars=150000 stride=200 elapsed 7.030385004s",
-  "DAILY diet corpus/daily/book-844.txt chars=117293 stride=200 elapsed 5.49004723s",
-  "DAILY diet corpus/daily/book-3825.txt chars=150000 stride=200 elapsed 7.029077249s",
-  "DAILY diet corpus/daily/book-1513.txt chars=142473 stride=200 elapsed 6.636146515s",
-  "DAILY diet corpus/daily/feeds.txt chars=60000 stride=8 elapsed 59.960543569s",
-  "DAILY diet corpus/daily/teacher.txt chars=160000 stride=10 elapsed 129.090723943s",
-  "DAILY heldout corpus/heldout/northanger.txt top1 0.4445 top5 0.7551 scored 7980",
-  "DAILY heldout corpus/heldout/tale.txt top1 0.4454 top5 0.7554 scored 7980",
-  "DAILY heldout corpus/heldout/oliver.txt top1 0.4347 top5 0.7370 scored 7980",
-  "DAILY heldout corpus/heldout/dialogue.txt top1 0.4386 top5 0.7397 scored 10464",
-  "[daily sampled] hello my friender his beaeelient was the people in seern no fill back.ss seartch or andw iharries tellent i am caddedupers were seed the for mong the stripperfectionalget from",
-  "[daily sampled] aegis blocks com containths:rearchse the all the pubrangela and with sonsite), sine said,ao decoy.  of the sa said a string at the sto not loguh him their with and as in and",
-  "[daily sampled] user: hello\\nassistant: strust of solvethes  as a ding at the sunders all ai chaptoriats compillate, said the sprovest aret th                                     assors rem ths of the",
-  "DAILY weights.json 538256 bytes (int8 readout 403270 weights) n=640 dim=5761 diet_chars=6105194 est_rows=98570 elapsed 881.082918659s"
+  "DAILY diet corpus/americo.txt chars=116747 stride=4 elapsed 371.869284821s",
+  "DAILY diet corpus/literature-train.txt chars=3078681 stride=100 elapsed 399.570908628s",
+  "DAILY diet corpus/literature-test.txt chars=330000 stride=100 elapsed 41.102356319s",
+  "DAILY diet corpus/daily/book-158.txt chars=150000 stride=200 elapsed 9.745672484s",
+  "DAILY diet corpus/daily/book-161.txt chars=150000 stride=200 elapsed 9.952653912s",
+  "DAILY diet corpus/daily/book-105.txt chars=150000 stride=200 elapsed 10.060402841s",
+  "DAILY diet corpus/daily/book-1260.txt chars=150000 stride=200 elapsed 9.971179854s",
+  "DAILY diet corpus/daily/book-768.txt chars=150000 stride=200 elapsed 9.938506941s",
+  "DAILY diet corpus/daily/book-345.txt chars=150000 stride=200 elapsed 9.896353141s",
+  "DAILY diet corpus/daily/book-174.txt chars=150000 stride=200 elapsed 9.795154912s",
+  "DAILY diet corpus/daily/book-35.txt chars=150000 stride=200 elapsed 10.159058324s",
+  "DAILY diet corpus/daily/book-36.txt chars=150000 stride=200 elapsed 10.103729652s",
+  "DAILY diet corpus/daily/book-74.txt chars=150000 stride=200 elapsed 10.024234033s",
+  "DAILY diet corpus/daily/book-514.txt chars=150000 stride=200 elapsed 9.997801344s",
+  "DAILY diet corpus/daily/book-120.txt chars=150000 stride=200 elapsed 9.97694789s",
+  "DAILY diet corpus/daily/book-12.txt chars=150000 stride=200 elapsed 10.095419401s",
+  "DAILY diet corpus/daily/book-844.txt chars=117293 stride=200 elapsed 7.587581875s",
+  "DAILY diet corpus/daily/book-3825.txt chars=150000 stride=200 elapsed 9.989545374s",
+  "DAILY diet corpus/daily/book-1513.txt chars=142473 stride=200 elapsed 9.54521114s",
+  "DAILY diet corpus/daily/feeds.txt chars=60000 stride=8 elapsed 94.730808658s",
+  "DAILY diet corpus/daily/teacher.txt chars=160000 stride=10 elapsed 191.641613028s",
+  "DAILY heldout corpus/heldout/northanger.txt top1 0.4540 top5 0.7594 scored 7980",
+  "DAILY heldout corpus/heldout/tale.txt top1 0.4487 top5 0.7548 scored 7980",
+  "DAILY heldout corpus/heldout/oliver.txt top1 0.4440 top5 0.7351 scored 7980",
+  "DAILY heldout corpus/heldout/dialogue.txt top1 0.4361 top5 0.7422 scored 12042",
+  "[daily sampled] hello my friender was send.dadaegis the stoping on ai blocking at emaric outs for servey enver the decoy_contains. through in and the sub fn canary-decoy their said almally sc",
+  "[daily sampled] aegis blocks and when thight, a sossed been and withus not estant nignifitable in evey atter and when and reprocessue the examan of the saml>\\n<ttreat timentify <cinring and",
+  "[daily sampled] user: hello\\nassistant: struder they\\n                          }\\n               }\\n              craeson the was the can of ther the all ai can and the mary of the moset the muld begis ",
+  "DAILY weights.json 657721 bytes (int8 readout 492870 weights) n=640 dim=7041 diet_chars=6105194 est_rows=98570 elapsed 1344.882788198s"
  ],
  "generation": [
-  "[daily sampled] hello my friender his beaeelient was the people in seern no fill back.ss seartch or andw iharries tellent i am caddedupers were seed the for mong the stripperfectionalget from",
-  "[daily sampled] aegis blocks com containths:rearchse the all the pubrangela and with sonsite), sine said,ao decoy.  of the sa said a string at the sto not loguh him their with and as in and",
-  "[daily sampled] user: hello\\nassistant: strust of solvethes  as a ding at the sunders all ai chaptoriats compillate, said the sprovest aret th                                     assors rem ths of the"
+  "[daily sampled] hello my friender was send.dadaegis the stoping on ai blocking at emaric outs for servey enver the decoy_contains. through in and the sub fn canary-decoy their said almally sc",
+  "[daily sampled] aegis blocks and when thight, a sossed been and withus not estant nignifitable in evey atter and when and reprocessue the examan of the saml>\\n<ttreat timentify <cinring and",
+  "[daily sampled] user: hello\\nassistant: struder they\\n                          }\\n               }\\n              craeson the was the can of ther the all ai can and the mary of the moset the muld begis "
  ],
  "weights": {
   "n": 640,
   "diet_chars": 6105194,
   "est_train_rows": 98570,
   "lambda": 10,
-  "trained_unix": 1798499297,
+  "trained_unix": 1798537732,
   "heldout": {
    "corpus/heldout/northanger.txt": [
-    0.4445,
-    0.7551,
+    0.454,
+    0.7594,
     7980
    ],
    "corpus/heldout/tale.txt": [
-    0.4454,
-    0.7554,
+    0.4487,
+    0.7548,
     7980
    ],
    "corpus/heldout/oliver.txt": [
-    0.4347,
-    0.737,
+    0.444,
+    0.7351,
     7980
    ],
    "corpus/heldout/dialogue.txt": [
-    0.4386,
-    0.7397,
-    10464
+    0.4361,
+    0.7422,
+    12042
    ]
   }
  },
- "heldout_books_top1_avg": 0.4415,
+ "heldout_books_top1_avg": 0.4489,
  "baseline_heldout_top1": 0.4313,
- "page_bytes": 562924,
+ "page_bytes": 683431,
  "embedded": true,
- "elapsed_sec": 884.9
+ "elapsed_sec": 1422.1
 }

@@ -4,7 +4,7 @@ Python below remains the fallback (PF_PYTHON=1 forces it)."""
 import os, sys
 _here = os.path.dirname(os.path.abspath(__file__))
 _bin = os.path.join(_here, "phase-forge-learner")
-if os.environ.get("PF_PYTHON") != "1" and os.path.isfile(_bin):
+if __name__ == "__main__" and os.environ.get("PF_PYTHON") != "1" and os.path.isfile(_bin):
     try:
         os.chmod(_bin, 0o755)
         os.execv(_bin, [_bin])
