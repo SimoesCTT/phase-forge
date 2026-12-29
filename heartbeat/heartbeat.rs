@@ -1,3 +1,5 @@
+// Copyright © 2026 Americo Simoes (OLYSSIPO / SimoesCTT). All rights reserved.
+// Phase Forge Source-Available Licence 1.0 — see LICENSE / COPYRIGHT.md. Not open source.
 //! Phase Forge heartbeat: CPU-only phase AI learning on GitHub Actions.
 //! Std-only Rust, compiled with plain rustc. Ingests a numeric stream
 //! (Singapore hourly temperature from Open-Meteo, fetched free by the
