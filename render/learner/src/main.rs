@@ -266,12 +266,12 @@ fn learn_text(sh:&Shared,brain:usize,text:&str,label:&str,priority:bool)->usize{
     if priority{sh.feed_active.fetch_add(1,Ordering::SeqCst);}
     let n=ids.len().saturating_sub(1);
     // chunked so HTTP/other brains interleave; Rust chunks are big
-    for seg in ids.chunks(1001){
+    for seg in ids.chunks(101){
         let mut b=sh.brains[brain].lock().unwrap();
         b.source=label.to_string();
         b.learn_ids(seg);
         drop(b);
-        std::thread::sleep(Duration::from_millis(10));
+        std::thread::sleep(Duration::from_millis(2));
     }
     if priority{sh.feed_active.fetch_sub(1,Ordering::SeqCst);}
     n
@@ -675,7 +675,7 @@ fn teacher_learner(sh:Arc<Shared>){
 }
 
 fn book_learner(sh:Arc<Shared>,bi:usize){
-    let chunk=env_u64("LEARN_CHUNK",500) as usize; // Rust: 80x Python chunk
+    let chunk=env_u64("LEARN_CHUNK",50) as usize; // Rust: 80x Python chunk
     let mut idx=bi+shift();
     loop{
         let (gid,title)=BOOKS[idx%BOOKS.len()]; idx+=sh.brains.len();
@@ -695,7 +695,7 @@ fn book_learner(sh:Arc<Shared>,bi:usize){
             }
             pos+=chunk;
             // tiny yield only: Rust loop is the point. Feed priority pause.
-            std::thread::sleep(Duration::from_millis(30)); // duty cycle: leave CPU for HTTP/health on 0.1 CPU
+            std::thread::sleep(Duration::from_millis(5)); // duty cycle: leave CPU for HTTP/health on 0.1 CPU
             while sh.feed_active.load(Ordering::SeqCst)>0{
                 std::thread::sleep(Duration::from_millis(50));
             }
