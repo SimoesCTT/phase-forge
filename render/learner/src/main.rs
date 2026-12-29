@@ -565,13 +565,13 @@ fn learn_text(sh:&Shared,brain:usize,text:&str,label:&str,priority:bool)->usize{
     // chunked so HTTP/other brains interleave; chunk 201->21 and
     // sleep 20->100ms with the dim-12640 tuple readout: first live
     // deploy saturated 0.1 CPU and /health timed out / restarted.
-    for seg in ids.chunks(5){
+    for seg in ids.chunks(20){
         let _g=LEARN_LOCK.lock().unwrap();
         let mut b=sh.brains[brain].lock().unwrap();
         b.source=label.to_string();
         b.learn_ids(seg);
         drop(b);
-        std::thread::sleep(Duration::from_millis(200));
+        std::thread::sleep(Duration::from_millis(40));
     }
     if priority{sh.feed_active.fetch_sub(1,Ordering::SeqCst);}
     n
