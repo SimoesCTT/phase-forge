@@ -252,6 +252,23 @@ alignment fix and ~84M steps each. Merged at weight 0.30: books
 regresses (45.20%), so 0.30 is the shipped, measured-safe weight.
 Full table: `symbol-bridge/RESULTS-continuous-merge.txt`.
 
+**Anti-loop decoding (2026-12-30).** Webpage generation previously
+sampled near-greedily (top-5, temperature 0.15 over blended scores),
+which locked it into attractor loops ("content in the content…
+said the said…"). Default generation now uses temperature 0.7
+sampling over the top-8 blended scores with repetition penalties in
+z-score units: recently used content words (≥4 letters, stopwords
+exempt, last 120 chars) ×2.0 and recent character trigrams (last
+100 chars) ×1.0. Tuned on live weights (4 prompts × 10 seeds,
+160 chars): unique-word ratio 0.22 → **0.67**, repeated words
+78% → **33%**, longest repeated word n-gram 6.8 → **1.7**,
+vowel-less words ~1% (no letter-gibberish collapse). A page toggle
+restores the old decoding and an optional seed makes generation
+reproducible. Decoding affects generation only — held-out
+next-character accuracy is unchanged and the top-5 display still
+shows raw blended scores. Still not chat: real words and dialogue
+shape amid fragments.
+
 Honest limits: this is score-level consolidation of two architectures
 (embedded ridge brain + live NLMS Render brains), not yet a single
 unified readout trained end-to-end. The Render contribution is real
