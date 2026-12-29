@@ -67,20 +67,20 @@ a{color:var(--cyan)}code{background:#0d1220;padding:2px 6px;border-radius:6px}
 <canvas id="wave" width="1000" height="260" aria-label="Waveform: input versus prediction"></canvas>
 <p class="small"><span style="color:var(--cyan)">— input</span> &nbsp; <span style="color:var(--gold)">— one-step-ahead prediction</span></p></section>
 
-<section class="card" style="margin-top:16px"><h2>Fresh brain, live: triples + quadruples + quintuples</h2>
-<p><b>Fresh brain reset 2026-12-30</b> on Americo's order: all learned weights and steps cleared, restarted on the new system. Two Render learners on two separate accounts read literature in parallel — four brains each, readout dim 3640 (z + qpair + qborn + 250 sampled raw triples + 250 quadruples + 250 quintuples as phase products). Combinations are not tokens: the continuous phase state superposes them implicitly; the readout measures macroscopic observables of it. Both commit to GitHub with the same token, to separate state files (state.json / state2.json) so they never clobber each other. GitHub is the memory.</p>
+<section class="card" style="margin-top:16px"><h2>Higher-order readout, live: triples + quadruples + quintuples</h2>
+<p><b>Brain reset, 30 December 2026:</b> learned weights were cleared and training was restarted on the higher-order readout. Two Render learners on two separate accounts read literature in parallel — four brains each, readout dim 3640 (z + qpair + qborn + 250 sampled raw triples + 250 quadruples + 250 quintuples as phase products). Combinations are not tokens: the continuous phase state superposes them implicitly; the readout measures macroscopic observables of it. Both commit to GitHub with the same token, to separate state files (state.json / state2.json) so they never clobber each other. GitHub is the memory.</p>
 <div class="stats">
-<div class="stat"><b id="r1-steps">—</b><span>Render 1 fresh steps (SimoesCTT)</span></div>
-<div class="stat"><b id="r2-steps">—</b><span>Render 2 fresh steps (sudoavenzoar)</span></div>
+<div class="stat"><b id="r1-steps">—</b><span>Render 1 steps since reset (SimoesCTT)</span></div>
+<div class="stat"><b id="r2-steps">—</b><span>Render 2 steps since reset (sudoavenzoar)</span></div>
 <div class="stat"><b id="r-brains">8</b><span>parallel brains (both Renders)</span></div>
-<div class="stat"><b id="r-total">—</b><span>combined fresh Render steps</span></div>
+<div class="stat"><b id="r-total">—</b><span>combined Render steps since reset</span></div>
 </div>
-<p class="small" id="r-status">Loading fresh Render learners (dim 3640, qpair+qborn+qtri+qquad+qquint, reset 2026-12-30)…</p>
+<p class="small" id="r-status">Loading Render learners (dim 3640, qpair+qborn+qtri+qquad+qquint, reset 2026-12-30)…</p>
 </section>
 
 
 <section class="card" style="margin-top:16px"><h2>The symbol bridge: type to it</h2>
-<p>Symbols into phases, phases into symbols. Every character owns a phasor pattern — one phase per oscillator, from a deterministic hash. Typing injects each character's pattern — and its pair/trigram phase-sum token patterns (token phase = sum of symbol phases) — into a 640-oscillator reservoir with phase-doubled (z²) features plus AERA Quantum qpair+qborn features (tensor-product pair terms and Born-rule |z|² from Americo's CTT Quantum Engine, classical simulation); the rotating, decaying phasors carry the context, and a ridge readout with sampled raw triples+quadruples+quintuples phase products (flag 915, dim 19041; combinations are not tokens — the continuous phase state superposes them implicitly and the readout measures macroscopic observables of it), retrained daily on the licence-clean diet (600-book Gutenberg catalogue rotation, tech/science feeds, Dolly/OpenAssistant teacher dialogue) plus Americo's own books and Aegis text/code (CPU, no GPU, no backprop). <b>Fresh brain reset 2026-12-30:</b> all learned weights/steps cleared on Americo's order and restarted on the new system; old-brain numbers (180M Render steps, 44.89% held-out, 46.29% merged) are historical, preserved in git history — decodes the phase state back into the next character.</p>
+<p>Symbols into phases, phases into symbols. Every character owns a phasor pattern — one phase per oscillator, from a deterministic hash. Typing injects each character's pattern — and its pair/trigram phase-sum token patterns (token phase = sum of symbol phases) — into a 640-oscillator reservoir with phase-doubled (z²) features plus AERA Quantum qpair+qborn features (tensor-product pair terms and Born-rule |z|² from Americo's CTT Quantum Engine, classical simulation); the rotating, decaying phasors carry the context, and a ridge readout with sampled raw triples+quadruples+quintuples phase products (flag 915, dim 19041; combinations are not tokens — the continuous phase state superposes them implicitly and the readout measures macroscopic observables of it), retrained daily on the licence-clean diet (600-book Gutenberg catalogue rotation, tech/science feeds, Dolly/OpenAssistant teacher dialogue) plus Americo's own books and Aegis text/code (CPU, no GPU, no backprop). <b>Brain reset, 30 December 2026:</b> learned weights were cleared and training was restarted on the higher-order readout; old-brain numbers (180M Render steps, 44.89% held-out, 46.29% merged) are historical, preserved in git history — decodes the phase state back into the next character.</p>
 <label for="bridge-in">Type here — it predicts the next character live</label>
 <textarea id="bridge-in" rows="3">aegis blocks </textarea>
 <p class="small">Next character, top 5: <b id="bridge-top" style="color:var(--gold)">…</b></p>
@@ -203,7 +203,7 @@ loop();
       document.getElementById('r-brains').textContent=live.reduce(function(a,v){return a+v.reservoirs;},0);
       document.getElementById('r-total').textContent=live.reduce(function(a,v){return a+v.steps;},0).toLocaleString();
       document.getElementById('r-status').textContent=
-        live.length+'/2 Render learners awake · fresh brain reset 2026-12-30 · dim '+
+        live.length+'/2 Render learners awake · brain reset 2026-12-30 · dim '+
         live.map(function(v){return v.dim;}).join('/')+' · quantum '+live[0].quantum+
         ' · triples+quadruples+quintuples readout · reading '+live[0].books.join(', ')+'.';
     }
@@ -319,7 +319,7 @@ const BRIDGE = {"alphabet": " abcdefghijklmnopqrstuvwxyz0123456789.,;:!?'-()/\n\
     // continuous phase state superposes them implicitly and these
     // features are measurements of it. Same hash maths/order as Rust
     // (symbol-bridge QPROJ/QTRI/QQUAD/QQUINT). Triples+quadruples+
-    // quintuples applied stack-wide 2026-12-30 on Americo's order:
+    // quintuples applied across the stack on 30 December 2026:
     // embedded brain flag 915, new blocks zero-initialised (generation
     // unchanged until daily retrain at 915 trains them, guarded).
     // Screen: triples cloze up/char down, quads lost, quints unmeasured.
@@ -467,10 +467,10 @@ const BRIDGE = {"alphabet": " abcdefghijklmnopqrstuvwxyz0123456789.,;:!?'-()/\n\
         ' Render brains (' + mergeHosts + '/2 hosts) · ' +
         mergeSteps.toLocaleString() + ' live steps merged · last sync ' +
         mergeSync.toLocaleTimeString() + ' · blend weight ' + MERGE_W +
-        ' · embedded brain fresh reset 2026-12-30, flag 915 triples+quads+quints.';
+        ' · embedded brain reset 2026-12-30, flag 915 triples+quadruples+quintuples.';
     } else {
       el.textContent = 'Continuous merge: Render unreachable — embedded brain alone ' +
-        '(fresh reset 2026-12-30, flag 915). Retrying every 60s.';
+        '(brain reset 2026-12-30, flag 915). Retrying every 60s.';
     }
   }
   async function syncRender(){

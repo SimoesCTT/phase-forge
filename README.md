@@ -57,7 +57,7 @@ quads 25.83%, quints unmeasured; see STACK.md §18).
   - Held-out literature: **44.0% top-1, 76.9% top-5** pre-quantum
     (trigram 37.0%); quantum literature run is next.
   - The whole trained readout embedded in the webpage is 403,270 int8
-    weights. Generation is still honest gibberish with real word
+    weights. Generation is still fragmentary, with real word
     fragments: it has learned letter rhythms, not meaning. It cannot
     talk or code — yet. That is the daily work.
   - **Continuous Render→webpage merge** (2026-12-30): the webpage

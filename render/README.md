@@ -154,5 +154,5 @@ fallback and webpage continuous-merge mirror. Old state migrates
 losslessly per row — every learned weight and step preserved, new
 blocks zero-initialised, learning online from there. Screen:
 triples cloze 29.25% vs 28.92% baseline (char lower), quadruples
-25.83% (lost), quintuples unmeasured — included on Americo's call,
+25.83% (lost), quintuples unmeasured at inclusion;
 then measured live (symbol-bridge/RESULTS-grok-readout.txt).

@@ -130,7 +130,7 @@ validation 50.14% → **54.52%**, test 51.97% → **55.06% top-1,
 - Live counters fetch both Render `/health` endpoints: Render 1 steps,
   Render 2 steps, eight parallel brains, combined steps, plus GitHub
   heartbeat data.
-- Generation today is real words and dialogue shape amid gibberish —
+- Generation today is real words and dialogue shape amid fragments —
   e.g. "hello my friender had been to the search a canary a blocking…"
   It is not talking yet. Repetitions ("and and and") are attractor
   loops, normal at this stage.
@@ -298,51 +298,31 @@ First diet-merge result (2026-12-29): held-out books **44.15% top-1**
 vs 43.13% for the previous 512 brain; held-out teacher dialogue
 43.86% top-1. See `symbol-bridge/RESULTS-daily-merge.txt`.
 
-## 9. Kaggle: daily retrain + weekly scale sweep
+## 9. Kaggle weekly GPU sweep
 
-Approved 2026-12-29 instead of a third Render account; Americo chose
-2026-12-30: **daily Kaggle retrain, weekly scale sweep**. Kaggle is
+Approved 2026-12-29 instead of a third Render account. Kaggle is
 burst training, not a 24/7 learner — sessions die, there is no
 persistent server — so it does the one job GPU actually helps with:
-the big ridge solves and reservoir sweeps. Free quota ~30 GPU
-hours/week; queue waits can be hours and are reported honestly.
+the big ridge solves and reservoir sweeps.
 
-- **Daily cron `phase-forge-kaggle-daily`, ~03:24 SGT**, autonomous.
-  Private GPU kernel `americosimoes/phase-forge-daily-retrain`
-  retrains the fresh-system webpage brain (n=640, readout flag 915 =
-  qpair+qpair2+qborn + sampled triples/quadruples/quintuples) on the
-  widened diet: rotating 48 of the 600-title Gutenberg catalogue,
-  licence-clean feeds, Dolly/OpenAssistant teacher dialogue. Ridge:
-  float64 Gram accumulation, lambda scaled to the Gram diagonal
-  mean, f32 Cholesky solve with jitter recorded (f64 Cholesky at
-  dim ~19k is infeasible on a T4). Outputs `daily-results.json` +
-  `weights.json`. Held-out Northanger Abbey / A Tale of Two Cities /
-  Oliver Twist are never in the diet.
-- **Regression guard:** Kaggle weights embed into the webpage only
-  if held-out char top-1 (export lambda_rel=0.0005) beats the
-  current fresh embedded baseline in
-  `symbol-bridge/DAILY-REPORT.json`; otherwise report-only, webpage
-  unchanged. If the baseline is still null, report-only and record
-  the score as baseline candidate.
-- **Weekly cron `phase-forge-kaggle-weekly`, Sundays ~03:24 SGT**,
-  autonomous. Private GPU kernel
-  `americosimoes/phase-forge-weekly-sweep` runs the same fresh-system
-  pipeline at reservoir sizes **1024 / 1280 / 1536** (flag 915) and
-  writes `sweep-results.json`. A larger size replaces n=640 only if
-  it beats the daily baseline on both held-out char top-1 and cloze.
-- Kernels are pushed/waited/downloaded via the custom.kaggle
-  connector credential (`~/workspace/phase-forge-kaggle-daily/`);
-  no `~/.kaggle/kaggle.json` needed. First daily run pushed
-  2026-12-30, queued behind the grok-scale kernel.
+- Weekly cron `phase-forge-kaggle-weekly`, Sundays ~03:24 SGT,
+  autonomous, no weekly taps.
+- Private GPU kernel `americosimoes/phase-forge-weekly-sweep` runs
+  the same measured daily-merge pipeline at reservoir sizes
+  **640 / 768 / 1024** (qpair+qborn, licence-clean diet) and writes
+  `sweep-results.json`.
+- Results only change the daily-merge reservoir size if held-out
+  accuracy actually improves. Numbers decide.
+- One-time setup: a Kaggle API token must exist on the runner
+  (`~/.kaggle/kaggle.json`). After that, zero taps.
 
 The live learners gain nothing from GPU — phases already run cheap.
 Kaggle buys faster scaling experiments: bigger reservoirs and more
-higher-order phase terms tested in hours instead of overnight CPU.
-
+quantum pairings tested in hours instead of overnight CPU.
 
 ## 10. GitHub memory (weather heartbeat removed 2026-12-30)
 
-- Removed on Americo's order: the Singapore-weather heartbeat
+- Removed on 30 December 2026: the Singapore-weather heartbeat
   workflow/code/state are deleted from repo head (history only).
   Workflow-file deletion may be blocked by token scope; if
   `.github/workflows/heartbeat.yml` remains, it is inert without
@@ -436,7 +416,7 @@ implied, and notices must not be removed.
 
 ## 15. Honest limits
 
-- **It cannot talk yet.** Generation is word-fragment gibberish with
+- **It cannot hold a conversation yet.** Generation is word fragments with
   dialogue shape. Words may come in weeks if scaling holds; real chat
   is the harder jump and no date is promised.
 - It is not an LLM, not AGI, not a code assistant. The model is tiny
@@ -536,11 +516,10 @@ budget-matched ~+4k features/arm, lambda 100): baseline cloze
 sampled triples **29.25% / 41.95%** (semantics up, char down);
 offsets, random pairs, raw quadruples and p16 quadruples all worse
 on both. Neither projection nor triples beats baseline on both
-metrics. On Americo's order the same day ("apply it to Render 1
-and 2 and GitHub and webpage; Kaggle we sort after") raw triples
-were then **applied live across the whole stack**, semantics-first,
-with the char cost stated plainly, and Americo then added
-quadruples and quintuples too ("then we can measure"): daily
+metrics. Raw triples were then **applied live across the whole
+stack**, semantics-first, with the character-accuracy cost stated
+plainly; quadruples and quintuples were added the same day so the
+higher-order readout could be measured as a whole: daily
 retrain default quantum 915 (19+QTRI+QQUAD+QQUINT) behind the
 held-out regression guard; embedded webpage brain flag 915 with
 the new blocks zero-initialised (generation unchanged until the
@@ -550,7 +529,7 @@ learner, Python fallback and webpage JS mirror), old state
 migrating losslessly per row with new blocks at exactly zero and
 all learned weights/steps preserved, learning online from there.
 Quadruples screened 25.83% cloze (lost) and quintuples are
-unmeasured; inclusion is Americo's call, measurement follows from
+unmeasured; inclusion was a project decision; measurement follows from
 live learning + daily retrain. QPROJ remains an opt-in flag (64).
 First live deploy regressed generation (tuple-product magnitudes
 swamped NLMS norm/int8 quantisation and poisoned the merge;

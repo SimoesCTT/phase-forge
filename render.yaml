@@ -9,6 +9,13 @@ services:
     buildCommand: "true"
     startCommand: python3 render/app.py
     healthCheckPath: /health
+    buildFilter:
+      ignoredPaths:
+        - render/state.json
+        - render/state2.json
+        - docs/**
+        - "*.md"
+        - symbol-bridge/**
     envVars:
       - key: PYTHON_VERSION
         value: "3.12.7"
