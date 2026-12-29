@@ -1072,6 +1072,27 @@ fn predict_json(sh:&Shared,text:&str,generate:bool)->String{
     format!("{{\"text\":\"{}\",\"next_top5\":[{}],\"generated\":\"{}\",\"steps_learned\":{},\"reservoirs\":{},\"engine\":\"rust\"}}",
         jesc(text),top.join(","),jesc(&gen),steps,guards.len())
 }
+
+// Continuous merge (2026-12-30): compact live weights for the webpage.
+// The page fetches this every minute and runs these exact brains locally,
+// blending their scores with the embedded ridge brain per character, so
+// webpage generation reflects current Render learning all day long.
+// int8-quantised per brain (scale = max|W|/127), base64, row-major
+// NSYM x DIM. Read-only; learning state is untouched.
+fn weights_json(sh:&Shared)->String{
+    let brains:Vec<String>=sh.brains.iter().map(|b|{
+        let b=b.lock().unwrap();
+        let max=b.w.iter().fold(0.0f64,|a,&v|a.max(v.abs()));
+        let scale=if max>0.0{max/127.0}else{1.0};
+        let bytes:Vec<u8>=b.w.iter().map(|&v|{
+            let q=(v/scale).round().clamp(-127.0,127.0) as i8; q as u8
+        }).collect();
+        format!("{{\"seed\":{},\"steps\":{},\"scale\":{:.10},\"w_b64\":\"{}\"}}",
+            b.seed,b.steps,scale,b64(&bytes))
+    }).collect();
+    format!("{{\"steps\":{},\"reservoirs\":{},\"n\":{},\"dim\":{},\"nsym\":{},\"quantum\":\"qpair+qborn\",\"updated_unix\":{},\"brains\":[{}]}}",
+        sh.total_steps(),sh.brains.len(),N,DIM,NSYM,now(),brains.join(","))
+}
 fn handle(sh:&Shared,req:&str)->(u16,&'static str,String){
     let path=req.split_whitespace().nth(1).unwrap_or("/");
     let (route,query)=path.split_once('?').unwrap_or((path,""));
@@ -1081,6 +1102,7 @@ fn handle(sh:&Shared,req:&str)->(u16,&'static str,String){
     match route{
         "/health"=>(200,"application/json",health_json(sh)),
         "/state"=>(200,"application/json",state_json(sh)),
+        "/weights"=>(200,"application/json",weights_json(sh)),
         "/predict"=>(200,"application/json",predict_json(sh,text,false)),
         "/generate"=>(200,"application/json",predict_json(sh,text,true)),
         "/"=>{
