@@ -269,7 +269,7 @@ fn learn_text(sh:&Shared,brain:usize,text:&str,label:&str,priority:bool)->usize{
         b.source=label.to_string();
         b.learn_ids(seg);
         drop(b);
-        std::thread::sleep(Duration::from_millis(1));
+        std::thread::sleep(Duration::from_millis(10));
     }
     if priority{sh.feed_active.fetch_sub(1,Ordering::SeqCst);}
     n
@@ -693,7 +693,7 @@ fn book_learner(sh:Arc<Shared>,bi:usize){
             }
             pos+=chunk;
             // tiny yield only: Rust loop is the point. Feed priority pause.
-            std::thread::sleep(Duration::from_millis(2));
+            std::thread::sleep(Duration::from_millis(30)); // duty cycle: leave CPU for HTTP/health on 0.1 CPU
             while sh.feed_active.load(Ordering::SeqCst)>0{
                 std::thread::sleep(Duration::from_millis(50));
             }
