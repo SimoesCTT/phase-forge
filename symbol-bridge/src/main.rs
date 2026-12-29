@@ -42,7 +42,7 @@ pub fn codebook_phase(sym: usize, osc: usize) -> f64 {
 }
 
 #[derive(Clone, Copy, Debug)]
-pub struct Cfg { pub n: usize, pub alpha: f64, pub decay_scale: f64, pub coupling: f64, pub augment: bool, pub square: bool, pub pair_tri: bool, pub quantum: u8, pub phase_tokens: bool }
+pub struct Cfg { pub n: usize, pub alpha: f64, pub decay_scale: f64, pub coupling: f64, pub augment: bool, pub square: bool, pub pair_tri: bool, pub quantum: u16, pub phase_tokens: bool }
 // AERA Quantum (Americo's CTT Quantum Engine) primitives, classical
 // simulation, no quantum hardware / no speedup claim. Bit flags:
 // 1 = tensor-product pair terms z_i*z_j and z_i*conj(z_j) for paired
@@ -53,26 +53,72 @@ pub struct Cfg { pub n: usize, pub alpha: f64, pub decay_scale: f64, pub couplin
 // 8 = controlled-phase entangling coupling in the dynamics: each paired
 //     oscillator's phase is rotated by its partner (CNOT/CZ-style, from
 //     the AERA Quantum gate set h/s/t/cnot), applied every step.
-pub const QPAIR: u8 = 1; pub const QBORN: u8 = 2; pub const QHAD: u8 = 4; pub const QENT: u8 = 8;
+pub const QPAIR: u16 = 1; pub const QBORN: u16 = 2; pub const QHAD: u16 = 4; pub const QENT: u16 = 8;
 // 16 = multi-offset qpair (2026-12-29, edge mandate): a SECOND tensor-
 // product pairing at offset n/4 (rotated pairs (i, i+n/4 mod n),
 // i in 0..n/2), same four phase sum/difference blocks as QPAIR.
 // QPAIR alone only ever couples oscillator i with i+n/2; the second
 // offset lets cross-phase features see a different slice of the ring
 // for +2n features. Screened held-out before shipping (--screen-qpair2).
-pub const QPAIR2: u8 = 16;
+pub const QPAIR2: u16 = 16;
 // 32 = multi-hop coupling (2026-12-29, Grok advice): in addition to
 // the nearest-neighbour ring coupling, each oscillator also receives
 // rotated input from i-n/8 and i-n/4 (different timescale bands:
 // index is log-frequency, so these hops couple fast oscillators to
 // slow ones), half strength each. Longer effective memory without
 // new features or readout size; dynamics only.
-pub const QMULTI: u8 = 32;
+pub const QMULTI: u16 = 32;
+// 64 = QPROJ (2026-12-30, Americo + Grok): random projection of the
+// phase state to 64 dims (fixed deterministic hash matrix, uniform
+// entries scaled like a Gaussian projection), then ALL pairs on the
+// projected state (phase products Re/Im) + projected z^2 + |y|^2:
+// 2016*2 + 128 + 64 = 4224 features. Combinations are not tokens:
+// the continuous state superposes multi-body terms implicitly and
+// the readout only measures macroscopic observables of it; each
+// projected pair implicitly mixes ~n^2 raw oscillator pairs.
+// 128/256/512 = QTRI/QQUAD/QQUINT: 1000 fixed sampled raw
+// triples/quadruples/quintuples as phase products (+ last-conjugated
+// variant), 4000 features each, budget-matched against QPROJ.
+// Opt-in flags: production default remains flag 19 unless a screen
+// wins held-out (symbol-bridge/RESULTS-grok-readout.txt).
+pub const QPROJ: u16 = 64;
+pub const QTRI: u16 = 128;
+pub const QQUAD: u16 = 256;
+pub const QQUINT: u16 = 512;
+pub const PROJ_P: usize = 64;
+pub const TUPLE_M: usize = 1000;
+/// Deterministic hash uniform in [0,1), identical in the JS port.
+pub fn hash_uniform(seed: u32, a: usize, b: usize) -> f64 {
+    let mut h: u32 = seed ^ (a as u32).wrapping_mul(0x9E3779B1)
+        ^ (b as u32).wrapping_mul(0x85EBCA6B);
+    h ^= h >> 15; h = h.wrapping_mul(0x2C1B3C6D);
+    h ^= h >> 12; h = h.wrapping_mul(0x297A2D39);
+    h ^= h >> 15;
+    h as f64 / 4294967296.0
+}
+/// Sampled tuple index: t-th tuple, k-th member, order `ord`.
+pub fn tuple_index(t: usize, k: usize, ord: usize, n: usize) -> usize {
+    let seed = 0x51AB3u32.wrapping_add((ord as u32) * 0x1000193);
+    let mut idx = (hash_uniform(seed, t, k) * n as f64) as usize % n;
+    // deterministic de-collision against earlier members
+    for kk in 0..k {
+        if idx == tuple_index_raw(t, kk, ord, n) { idx = (idx + 1 + k) % n; }
+    }
+    idx
+}
+fn tuple_index_raw(t: usize, k: usize, ord: usize, n: usize) -> usize {
+    let seed = 0x51AB3u32.wrapping_add((ord as u32) * 0x1000193);
+    (hash_uniform(seed, t, k) * n as f64) as usize % n
+}
 impl Cfg { pub fn dim(&self)->usize{ 2*self.n+1 + if self.augment{2*self.n}else{0} + if self.square{2*self.n}else{0}
     + if self.quantum & QPAIR != 0 {2*self.n} else {0}
     + if self.quantum & QPAIR2 != 0 {2*self.n} else {0}
     + if self.quantum & QBORN != 0 {self.n} else {0}
-    + if self.quantum & QHAD != 0 {2*self.n} else {0} } }
+    + if self.quantum & QHAD != 0 {2*self.n} else {0}
+    + if self.quantum & QPROJ != 0 {4224} else {0}
+    + if self.quantum & QTRI != 0 {4*TUPLE_M} else {0}
+    + if self.quantum & QQUAD != 0 {4*TUPLE_M} else {0}
+    + if self.quantum & QQUINT != 0 {4*TUPLE_M} else {0} } }
 
 /// Phasor pattern for a multi-symbol token id (pair/trigram), same hash.
 pub fn token_pattern(tok: usize, n: usize) -> (Vec<f64>, Vec<f64>) {
@@ -242,6 +288,49 @@ impl Bridge {
             for i in 0..half { let j = i + half; f.push((self.zi[i] + self.zi[j]) * inv); }
             for i in 0..half { let j = i + half; f.push((self.zr[i] - self.zr[j]) * inv); }
             for i in 0..half { let j = i + half; f.push((self.zi[i] - self.zi[j]) * inv); }
+        }
+        if self.cfg.quantum & QPROJ != 0 {
+            // Project z -> y (64 complex dims), all-pairs products.
+            let scale = (6.0 / self.cfg.n as f64).sqrt();
+            let mut yr = [0.0f64; PROJ_P]; let mut yi = [0.0f64; PROJ_P];
+            for p in 0..PROJ_P {
+                let (mut ar, mut ai) = (0.0, 0.0);
+                for i in 0..self.cfg.n {
+                    let pr = (hash_uniform(0x9E3779B9, p, i) - 0.5) * scale;
+                    let pi = (hash_uniform(0x85EBCA6B, p, i) - 0.5) * scale;
+                    ar += pr * self.zr[i] - pi * self.zi[i];
+                    ai += pr * self.zi[i] + pi * self.zr[i];
+                }
+                yr[p] = ar; yi[p] = ai;
+            }
+            for a in 0..PROJ_P { for b in a+1..PROJ_P {
+                f.push(yr[a]*yr[b] - yi[a]*yi[b]); } }
+            for a in 0..PROJ_P { for b in a+1..PROJ_P {
+                f.push(yr[a]*yi[b] + yi[a]*yr[b]); } }
+            for p in 0..PROJ_P { f.push(yr[p]*yr[p] - yi[p]*yi[p]); }
+            for p in 0..PROJ_P { f.push(2.0 * yr[p] * yi[p]); }
+            for p in 0..PROJ_P { f.push(yr[p]*yr[p] + yi[p]*yi[p]); }
+        }
+        for (flag, ord) in [(QTRI, 3usize), (QQUAD, 4), (QQUINT, 5)] {
+            if self.cfg.quantum & flag != 0 {
+                // Sampled raw multi-body phase products + variant with
+                // last member conjugated (sum/difference phases).
+                let mut prod_r = vec![0.0; TUPLE_M]; let mut prod_i = vec![0.0; TUPLE_M];
+                let mut conj_r = vec![0.0; TUPLE_M]; let mut conj_i = vec![0.0; TUPLE_M];
+                for t in 0..TUPLE_M {
+                    let (mut ar, mut ai) = (1.0f64, 0.0f64);
+                    let (mut br, mut bi) = (1.0f64, 0.0f64);
+                    for k in 0..ord {
+                        let i = tuple_index(t, k, ord, self.cfg.n);
+                        let (zr, zi) = (self.zr[i], self.zi[i]);
+                        let nr = ar * zr - ai * zi; ai = ar * zi + ai * zr; ar = nr;
+                        let zi2 = if k == ord - 1 { -zi } else { zi };
+                        let nr = br * zr - bi * zi2; bi = br * zi2 + bi * zr; br = nr;
+                    }
+                    prod_r[t] = ar; prod_i[t] = ai; conj_r[t] = br; conj_i[t] = bi;
+                }
+                f.extend(prod_r); f.extend(prod_i); f.extend(conj_r); f.extend(conj_i);
+            }
         }
         f.push(1.0);
         f
@@ -831,6 +920,68 @@ pub fn dump_semantics(cfg: Cfg, lit_ids: &[usize], stride: usize, ww: f64,
     println!("DUMP {} dim={} rows={}", prefix, d, rows);
 }
 
+/// Dump raw reservoir state (zr, zi, current symbol) instead of
+/// features, for readout-feature screens (2026-12-30, Grok readout
+/// advice + Americo's combinations question): every candidate
+/// feature set (extra offsets, random pairs/triples/quadruples,
+/// random projection then all pairs) is then constructed in numpy
+/// from IDENTICAL states, so arms differ only in how they measure
+/// the phase state. Combinations are not tokens to enumerate: the
+/// state/dynamics hold them implicitly; features are measurements.
+/// Files mirror dump_semantics: <prefix>-train.bin f32 [rows,2n],
+/// -sym.bin u8, -targets.bin u8 [rows,8], -weights.bin f32,
+/// -cloze-<book>.bin/.txt, -char-<book>.bin/-sym.bin/-targets.bin.
+pub fn dump_state(cfg: Cfg, lit_ids: &[usize], stride: usize, ww: f64,
+                  items: &[(&str, Vec<Cloze>, Vec<usize>)], prefix: &str) {
+    use std::io::Write;
+    let mut br = Bridge::new(cfg);
+    let mut tf = std::io::BufWriter::new(std::fs::File::create(format!("{}-train.bin", prefix)).unwrap());
+    let mut sf = std::io::BufWriter::new(std::fs::File::create(format!("{}-sym.bin", prefix)).unwrap());
+    let mut tg = std::io::BufWriter::new(std::fs::File::create(format!("{}-targets.bin", prefix)).unwrap());
+    let mut wt = std::io::BufWriter::new(std::fs::File::create(format!("{}-weights.bin", prefix)).unwrap());
+    let mut rows = 0usize;
+    for t in 0..lit_ids.len().saturating_sub(9) {
+        br.step_state(lit_ids[t]);
+        if t < 200 || t % stride != 0 { continue; }
+        for v in br.zr.iter().chain(br.zi.iter()) { tf.write_all(&(*v as f32).to_le_bytes()).unwrap(); }
+        sf.write_all(&[lit_ids[t] as u8]).unwrap();
+        for h in 0..8 { tg.write_all(&[lit_ids[t + 1 + h] as u8]).unwrap(); }
+        let w = if lit_ids[t] == sym_id(' ') { ww } else { 1.0 };
+        wt.write_all(&(w as f32).to_le_bytes()).unwrap();
+        rows += 1;
+    }
+    drop(tf); drop(sf); drop(tg); drop(wt);
+    for (b, it, hids) in items {
+        let mut cf = std::io::BufWriter::new(std::fs::File::create(format!("{}-cloze-{}.bin", prefix, b)).unwrap());
+        let mut cs = std::io::BufWriter::new(std::fs::File::create(format!("{}-cloze-{}-sym.bin", prefix, b)).unwrap());
+        let mut ct = String::new();
+        for item in it {
+            let mut br = Bridge::new(cfg);
+            for &sy in &item.context { br.step_state(sy); }
+            for v in br.zr.iter().chain(br.zi.iter()) { cf.write_all(&(*v as f32).to_le_bytes()).unwrap(); }
+            cs.write_all(&[*item.context.last().unwrap_or(&0) as u8]).unwrap();
+            ct.push_str(&item.cands.join("\t")); ct.push('\n');
+        }
+        drop(cf); drop(cs);
+        std::fs::write(format!("{}-cloze-{}.txt", prefix, b), ct).unwrap();
+        let mut br = Bridge::new(cfg);
+        let mut xf = std::io::BufWriter::new(std::fs::File::create(format!("{}-char-{}.bin", prefix, b)).unwrap());
+        let mut xs = std::io::BufWriter::new(std::fs::File::create(format!("{}-char-{}-sym.bin", prefix, b)).unwrap());
+        let mut xt = std::io::BufWriter::new(std::fs::File::create(format!("{}-char-{}-targets.bin", prefix, b)).unwrap());
+        for t in 0..hids.len().saturating_sub(1) {
+            br.step_state(hids[t]);
+            if t < 200 || t % 10 != 0 { continue; }
+            for v in br.zr.iter().chain(br.zi.iter()) { xf.write_all(&(*v as f32).to_le_bytes()).unwrap(); }
+            xs.write_all(&[hids[t] as u8]).unwrap();
+            xt.write_all(&[hids[t + 1] as u8]).unwrap();
+        }
+    }
+    std::fs::write(format!("{}-meta.txt", prefix),
+        format!("dim={} rows={} n={} stride={} quantum={} coupling={} decay={} wordweight={} state=1\n",
+                cfg.dim(), rows, cfg.n, stride, cfg.quantum, cfg.coupling, cfg.decay_scale, ww)).unwrap();
+    println!("DUMP-STATE {} n={} rows={}", prefix, cfg.n, rows);
+}
+
 fn main() {
     let t0 = Instant::now();
     let text = std::fs::read_to_string("corpus/americo.txt").expect("corpus/americo.txt");
@@ -878,7 +1029,7 @@ fn main() {
         if std::env::args().any(|a| a == "--horizon") {
             let decay = decays[0];
             let coupling: f64 = arg("--coupling=").and_then(|v| v.parse().ok()).unwrap_or(0.10);
-            let quantum: u8 = arg("--quantum=").and_then(|v| v.parse().ok()).unwrap_or(QPAIR | QPAIR2 | QBORN);
+            let quantum: u16 = arg("--quantum=").and_then(|v| v.parse().ok()).unwrap_or(QPAIR | QPAIR2 | QBORN);
             let cfg = Cfg { n: nn, alpha: 2.0, decay_scale: decay, coupling,
                             augment: true, square: true, pair_tri: true,
                             quantum, phase_tokens: true };
@@ -886,6 +1037,10 @@ fn main() {
             let ww: f64 = arg("--wordweight=").and_then(|v| v.parse().ok()).unwrap_or(1.0);
             if let Some(prefix) = arg("--dump=") {
                 dump_semantics(cfg, &lit_ids, stride, ww, &items, &prefix);
+                return;
+            }
+            if let Some(prefix) = arg("--dump-state=") {
+                dump_state(cfg, &lit_ids, stride, ww, &items, &prefix);
                 return;
             }
             let (xtx, xty) = collect_horizon(cfg, &lit_ids, stride, 8, ww);
@@ -969,9 +1124,14 @@ fn main() {
         let manifest = arg("--manifest=").unwrap_or_else(|| "corpus/daily-manifest.tsv".into());
         // Multi-offset qpair shipped 2026-12-29 (screen-qpair2):
         // 384 val +1.09/test +0.90, 640 val +0.25/test +0.80 top-1.
+        // --quantum= selects readout flags (default production 19);
+        // retrain_daily.py passes PF_QUANTUM through and its held-out
+        // regression guard decides whether the brain embeds.
+        let quantum: u16 = arg("--quantum=").and_then(|v| v.parse().ok())
+            .unwrap_or(QPAIR | QPAIR2 | QBORN);
         let cfg = Cfg { n: nn, alpha: 2.0, decay_scale: 0.75, coupling: 0.10,
                         augment: true, square: true, pair_tri: true,
-                        quantum: QPAIR | QPAIR2 | QBORN, phase_tokens: true };
+                        quantum, phase_tokens: true };
         let d = cfg.dim();
         let mut col = Collected { xtx: vec![vec![0.0; d]; d],
             xty: vec![vec![0.0; n_sym()]; d], val_f: vec![], val_t: vec![],
@@ -1050,13 +1210,13 @@ fn main() {
         let only: Vec<String> = std::env::args().find(|a| a.contains('='))
             .map(|a| a.split('=').nth(1).unwrap_or("").split(',').map(|x| x.to_string()).collect())
             .unwrap_or_default();
-        let variants: &[(&str, u8)] = &[
+        let variants: &[(&str, u16)] = &[
             ("baseline", 0), ("qpair", QPAIR), ("qborn", QBORN),
             ("qhad", QHAD), ("qpair+qborn", QPAIR | QBORN),
             ("qent", QENT), ("qent+qpair", QENT | QPAIR),
             ("qent+qpair+qborn", QENT | QPAIR | QBORN),
         ];
-        let mut results: Vec<(&str, u8, f64, f64, f64, f64)> = Vec::new();
+        let mut results: Vec<(&str, u16, f64, f64, f64, f64)> = Vec::new();
         for &(name, q) in variants {
             if !only.is_empty() && !only.iter().any(|o| o == name) { continue; }
             let cfg = Cfg { n: 512, alpha: 2.0, decay_scale: 0.75, coupling: 0.10,
@@ -1265,6 +1425,33 @@ fn main() {
 mod tests {
     use super::*;
     #[test]
+    fn projection_and_tuple_readout_features() {
+        // QPROJ/QTRI/QQUAD/QQUINT (2026-12-30): dim accounting,
+        // finite, deterministic, context-sensitive.
+        for (q, extra) in [(QPROJ, 4224), (QTRI, 4000), (QQUAD, 4000),
+                           (QQUINT, 4000), (QPROJ | QTRI, 8224)] {
+            let cfg = Cfg { n: 128, alpha: 2.0, decay_scale: 0.75, coupling: 0.1,
+                            augment: true, square: true, pair_tri: true,
+                            quantum: QPAIR | QPAIR2 | QBORN | q, phase_tokens: true };
+            let run = |txt: &str| { let mut b = Bridge::new(cfg);
+                let mut f = vec![]; for c in txt.chars() { f = b.step(sym_id(c)); } f };
+            let a = run("phase forge"); let b = run("phase forge"); let c = run("other text!");
+            assert_eq!(a.len(), cfg.dim());
+            assert_eq!(cfg.dim(), 11 * 128 + 1 + extra);
+            assert!(a.iter().all(|x| x.is_finite()));
+            assert!(a.iter().zip(&b).all(|(x, y)| (x - y).abs() < 1e-12));
+            assert!(a.iter().zip(&c).any(|(x, y)| (x - y).abs() > 1e-6));
+        }
+        // tuple indices distinct within a tuple
+        for ord in [3usize, 4, 5] {
+            for t in 0..100 {
+                let idx: Vec<usize> = (0..ord).map(|k| tuple_index(t, k, ord, 640)).collect();
+                let mut u = idx.clone(); u.sort(); u.dedup();
+                assert_eq!(u.len(), ord, "tuple {} order {} collides", t, ord);
+            }
+        }
+    }
+    #[test]
     fn codebook_round_trip() {
         // Every symbol's own pattern decodes back to itself, exactly.
         let br = Bridge::new(Cfg { n: 64, alpha: 0.7, decay_scale: 0.2, coupling: 0.1, augment: false, square: false, pair_tri: false, quantum: 0, phase_tokens: false });
@@ -1324,7 +1511,7 @@ mod tests {
     fn quantum_features_and_entangling() {
         // AERA Quantum flags: feature length matches dim for every
         // combination; entangling coupling changes the phase state.
-        for q in [0u8, QPAIR, QBORN, QHAD, QPAIR | QBORN, QENT, QENT | QPAIR,
+        for q in [0u16, QPAIR, QBORN, QHAD, QPAIR | QBORN, QENT, QENT | QPAIR,
                   QPAIR | QBORN | QHAD | QENT, QPAIR | QPAIR2 | QBORN, QPAIR2 | QBORN,
                   QMULTI, QPAIR | QPAIR2 | QBORN | QMULTI, QPAIR | QPAIR2 | QBORN | QENT] {
             let cfg = Cfg { n: 64, alpha: 2.0, decay_scale: 0.75, coupling: 0.1,

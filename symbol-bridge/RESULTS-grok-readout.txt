@@ -1,0 +1,98 @@
+Phase Forge readout screen: Grok's order + raw higher-order products
+2026-12-30 (Americo + Grok on X)
+
+Framing (Americo): "we dont have to read 65 B they are not tokens!"
+Combinations of oscillators (523,776 pairs / 178M triples / 45.5B
+quadruples at n=1024) are not discrete tokens to enumerate. The
+continuous phase state superposes multi-body terms implicitly, the
+dynamics update in parallel, and readout features are macroscopic
+measurements of that state. No capacity claim follows from
+combinatorics; only incremental held-out gain counts.
+
+Grok's protocol: projection first (1024->64-128, then all pairs),
+then budget-matched sampled triples / quadruples on p16, tracking
+condition number + incremental held-out gain; raise projection dim
+only if higher-order adds clean signal. Americo's amendment: raw
+sampled triples/quadruples/quintuples budget-matched at the same
+feature count, to test the claim rather than obey it.
+
+Method
+------
+n=640 production reservoir, raw state dumped once
+(--semantics --horizon --n=640 --stride=100 --wordweight=10
+--dump-state), every arm built in numpy from identical states:
+30,785 train rows (literature-train, stride 100), horizon readout
+(8 horizons, wordweight x10), held-out Tale (validation) /
+Northanger / Oliver (test, never in diet), cloze 400/book mean
+log-softmax T=0.5 (chance 25%, char 4-gram 39.75%), char top1/top5
+horizon-1 stride 10. Ridge float32 Gram + float32 Cholesky
+(symbol-bridge/grok_readout_screen.py + grok_readout_gram.c),
+lambda {10,100} for baseline/offsets/pairs/projection, lambda 100
+only for higher-order arms (speed; lambda 100 >= 10 on every arm
+measured at both). Added-feature budget ~+4,000 dim per arm.
+Condition: lambda_max by power iteration, lambda_min of the ridge
+system by inverse iteration through the Cholesky factor (estimates).
+Runtime per arm on this shared VM: 4-6 min (Gram ~150s + solves);
+offsets arm 12 min before solver optimisation. Why so slow: Gram
+accumulation is rows x dim^2/2 ~ 1.9e12 multiply-adds per arm and
+Cholesky dim^3/3, on 1.5 shared CPU cores with reference BLAS;
+custom C panel-dot kernels reached ~10 GFLOPS vs ~3 for BLAS.
+
+Results (lambda 100 unless stated; cloze Tale/Northanger/Oliver)
+-----------------------------------------------------------------
+arm              dim    weights  cloze avg (T/N/O)        char top1/top5  cond_ridge_est
+baseline         7041   492,870  28.92 (30.50/25.00/31.25) 42.52/67.43    5.6e7 (lam10)
+baseline lam10   7041   492,870  28.92 (30.50/25.00/31.25) 42.27/66.73    5.6e7
+offsets3         10881  761,670  27.75 (27.00/25.50/30.75) 42.19/64.61    7.5e7 (lam10)
+randpairs1000    11041  772,870  27.17 (28.75/27.50/25.25) 41.86/64.62    6.1e6
+p64pairs         11265  788,550  28.83 (28.75/27.75/30.00) 42.28/65.32    6.1e6
+rawtriples1000   11041  772,870  29.25 (30.75/27.50/29.50) 41.95/64.27    6.6e6
+rawquads1000     11041  772,870  25.83 (25.50/26.25/25.75) 41.53/64.44    7.6e6
+p16quads         10681  747,670  28.08 (29.00/25.50/29.75) 41.89/64.88    5.9e6
+
+Incremental gain vs baseline (lambda 100): rawtriples cloze
++0.33 pts (test books Northanger/Oliver avg 28.50 vs 28.13,
++0.37), char top1 -0.57, top5 -3.16.
+p64pairs cloze -0.09, char -0.24/-2.11. Everything else worse on
+both. Vs the projection-pairs arm, rawtriples cloze +0.42, char
+-0.33/-1.05: Americo's raw higher-order measurement beats Grok's
+projection on semantics at matched budget, but neither beats
+baseline on both metrics, so neither ships as production default.
+
+Condition numbers are enormous (1e6-1e8) because lambda (10-100)
+is tiny against Gram scale (diag mean 1.8e5-5.3e5; lambda_max
+~5-8e8 from the nonzero feature mean). Higher-order products
+inflate diag mean (triples 2.9e5, quads 5.3e5: product magnitudes
+grow), which is part of why they need stronger regularisation than
+this screen's lambda range. That, plus only 30,785 rows for
+~11k dims, is the honest limit of this screen: it does not prove
+projection/triples cannot win at full daily diet rows (~98k) with
+lambda scaled to Gram diag. Next steps, in order: lambda
+1000/10000 re-screen of baseline vs p64pairs vs rawtriples;
+p128/p192 projection only if triples' cloze signal survives that;
+n=1024 spot-check after the queued Kaggle scale verdict.
+Deferred for speed, honestly labelled: p64pairs-replace,
+p24triples, rawquints1000 arms not measured.
+
+Modelled in the stack (code, opt-in)
+------------------------------------
+- symbol-bridge Rust: flags QPROJ=64 (p64 projection, all pairs +
+  z^2 + |y|^2, 4224 feat), QTRI=128 / QQUAD=256 / QQUINT=512
+  (1000 sampled raw products + last-conjugated, 4000 feat each),
+  deterministic hash matrix/tuples, tests 9/9. Note: stack code
+  uses a hash-uniform projection; the screen used dense Gaussian
+  projection and RNG-sampled tuples, same feature shapes/budget.
+- Webpage JS: identical feature maths/order behind BRIDGE.quantum
+  bits 64/128/256/512; embedded brain unchanged (flag 19), merge
+  and anti-loop untouched, node --check clean.
+- Daily retrain: --quantum / PF_QUANTUM wired through
+  retrain_daily.py to the Rust --daily mode, default 19, existing
+  held-out regression guard decides embedding. Winning config is
+  still 19, so production default is unchanged.
+- Render learner: NOT wired. Blocker, exact: its readout is a
+  fixed DIM=640 NLMS state (128 osc x 4 brains) persisted in
+  GitHub state.json and mirrored by the webpage continuous-merge
+  RenderBrain JS at dim 640; adding projection/tuple features
+  changes dim, state format, /weights payload and the JS mirror
+  together, and would reset/dilute ~167M steps of learned weights
+  for an unproven feature. Revisit only if a screen wins clearly.

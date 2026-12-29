@@ -244,6 +244,17 @@ const BRIDGE = {"alphabet": " abcdefghijklmnopqrstuvwxyz0123456789.,;:!?'-()/\n\
     h ^= h >>> 15;
     return ((h >>> 0) / 4294967296) * Math.PI * 2;
   }
+  function hashUniform(seed,a,b){
+    let h=(seed ^ Math.imul(a,0x9E3779B1) ^ Math.imul(b,0x85EBCA6B))>>>0;
+    h^=h>>>15; h=Math.imul(h,0x2C1B3C6D);
+    h^=h>>>12; h=Math.imul(h,0x297A2D39);
+    h^=h>>>15; return (h>>>0)/4294967296; }
+  function tupleIndex(t,k,ord,n){
+    const seed=(0x51AB3+ord*0x1000193)>>>0;
+    let idx=Math.floor(hashUniform(seed,t,k)*n)%n;
+    for(let kk=0;kk<k;kk++){
+      if(idx===Math.floor(hashUniform(seed,t,kk)*n)%n) idx=(idx+1+k)%n; }
+    return idx; }
   const codeR=[], codeI=[];
   for (let s=0;s<NA;s++){ const r=new Float64Array(n), im=new Float64Array(n);
     for (let i=0;i<n;i++){ const p=phase(s,i); r[i]=Math.cos(p); im[i]=Math.sin(p); }
@@ -288,7 +299,7 @@ const BRIDGE = {"alphabet": " abcdefghijklmnopqrstuvwxyz0123456789.,;:!?'-()/\n\
       if(pair){ a+=BRIDGE.alpha*0.7*pair[0][i]; b+=BRIDGE.alpha*0.7*pair[1][i]; }
       if(tri){ a+=BRIDGE.alpha*0.5*tri[0][i]; b+=BRIDGE.alpha*0.5*tri[1][i]; }
       const s=1/Math.sqrt(1+(a*a+b*b)/4); zr[i]=a*s; zi[i]=b*s; }
-    const dim=2*n+1+(BRIDGE.augment?2*n:0)+(BRIDGE.square?2*n:0)+((BRIDGE.quantum&1)?2*n:0)+((BRIDGE.quantum&16)?2*n:0)+((BRIDGE.quantum&2)?n:0);
+    const dim=2*n+1+(BRIDGE.augment?2*n:0)+(BRIDGE.square?2*n:0)+((BRIDGE.quantum&1)?2*n:0)+((BRIDGE.quantum&16)?2*n:0)+((BRIDGE.quantum&2)?n:0)+((BRIDGE.quantum&64)?4224:0)+((BRIDGE.quantum&128)?4000:0)+((BRIDGE.quantum&256)?4000:0)+((BRIDGE.quantum&512)?4000:0);
     const f=new Float64Array(dim);
     f.set(zr); f.set(zi,n);
     let off=2*n;
@@ -313,6 +324,35 @@ const BRIDGE = {"alphabet": " abcdefghijklmnopqrstuvwxyz0123456789.,;:!?'-()/\n\
       for(let i=0;i<half;i++){ const j=(i+poff)%n; f[off+3*half+i]=zi[i]*zr[j]-zr[i]*zi[j]; }
       off+=2*n; }
     if (BRIDGE.quantum&2){ for(let i=0;i<n;i++) f[off+i]=zr[i]*zr[i]+zi[i]*zi[i]; off+=n; }
+    // Projection + sampled multi-body products (flags 64/128/256/512,
+    // 2026-12-30, Americo + Grok): combinations are not tokens; the
+    // continuous phase state superposes them implicitly and these
+    // features are measurements of it. Same hash maths/order as Rust
+    // (symbol-bridge QPROJ/QTRI/QQUAD/QQUINT). Opt-in: embedded brain
+    // only carries them if a daily retrain wins held-out.
+    if (BRIDGE.quantum&64){ const P=64, scale=Math.sqrt(6/n);
+      const yr=new Float64Array(P), yi=new Float64Array(P);
+      for(let p=0;p<P;p++){ let ar=0, ai=0;
+        for(let i=0;i<n;i++){ const pr=(hashUniform(0x9E3779B9,p,i)-0.5)*scale;
+          const pi=(hashUniform(0x85EBCA6B,p,i)-0.5)*scale;
+          ar+=pr*zr[i]-pi*zi[i]; ai+=pr*zi[i]+pi*zr[i]; }
+        yr[p]=ar; yi[p]=ai; }
+      for(let a=0;a<P;a++) for(let b=a+1;b<P;b++) f[off++]=yr[a]*yr[b]-yi[a]*yi[b];
+      for(let a=0;a<P;a++) for(let b=a+1;b<P;b++) f[off++]=yr[a]*yi[b]+yi[a]*yr[b];
+      for(let p=0;p<P;p++) f[off++]=yr[p]*yr[p]-yi[p]*yi[p];
+      for(let p=0;p<P;p++) f[off++]=2*yr[p]*yi[p];
+      for(let p=0;p<P;p++) f[off++]=yr[p]*yr[p]+yi[p]*yi[p]; }
+    for (const [flag,ord] of [[128,3],[256,4],[512,5]]){
+      if (BRIDGE.quantum&flag){ const M=1000;
+        const pr=new Float64Array(M), pi=new Float64Array(M),
+              cr=new Float64Array(M), ci=new Float64Array(M);
+        for(let t=0;t<M;t++){ let ar=1, ai=0, br=1, bi=0;
+          for(let k=0;k<ord;k++){ const i=tupleIndex(t,k,ord,n);
+            let nr=ar*zr[i]-ai*zi[i]; ai=ar*zi[i]+ai*zr[i]; ar=nr;
+            const z2=k===ord-1?-zi[i]:zi[i];
+            nr=br*zr[i]-bi*z2; bi=br*z2+bi*zr[i]; br=nr; }
+          pr[t]=ar; pi[t]=ai; cr[t]=br; ci[t]=bi; }
+        f.set(pr,off); f.set(pi,off+M); f.set(cr,off+2*M); f.set(ci,off+3*M); off+=4*M; } }
     f[dim-1]=1;
     hist.push(sym); if(hist.length>2) hist.shift();
     return f;

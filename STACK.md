@@ -472,3 +472,60 @@ slightly (~1 point) — stated plainly. Shipped in the daily retrain
 brain kept working until the retrain embedded). Edge cost at 640:
 492,870 int8 weights (~493 KB) — still one small file on CPU.
 The daily held-out guard remains the final gate on the full diet.
+
+## 18. Combinations are not tokens (2026-12-30, Americo + Grok)
+
+Americo's framing, adopted as stack doctrine: **"we dont have to
+read 65 B they are not tokens!"** With 1,024 oscillators there are
+523,776 pairs, 178M triples, 45.5B quadruples, 9.3T quintuples —
+but those combinations are not discrete tokens sitting in a table
+waiting to be enumerated or read one by one. That is the wrong
+frame, borrowed from token/parameter counting. In Phase Forge:
+
+- **Continuous phases superpose multi-body terms.** Each oscillator
+  carries a continuous phase/amplitude; the joint state is a point
+  in a continuous space, and every multi-body phase product
+  (z_i·z_j, z_i·z_j·z_k, …) is a function of that one state,
+  present implicitly, not stored separately.
+- **Dynamics run in parallel.** Coupling, rotation and decay update
+  all oscillators at once; interaction coverage comes from the
+  dynamics, not from iterating over combinations.
+- **The readout is a measurement, not an enumeration.** Readout
+  features — qpair offsets, random projections, sampled phase
+  products — are macroscopic observables measured on the state,
+  like instruments on a physical system. Choosing features is
+  choosing what to measure, and the honest test of a measurement
+  is incremental held-out gain, not combination counts. No capacity
+  claim follows from combinatorics alone; only held-out numbers
+  count.
+
+Grok's protocol for choosing measurements, adopted 2026-12-30:
+**projection first** (fixed sparse/Gaussian projection 1024→64–128,
+then all pairs / z²+qpair on the projected state — each projected
+pair implicitly mixes ~a million raw pairs), **then budget-matched
+higher-order products** (a few hundred–thousand fixed random
+triples, quadruples on a p16 projection) as phase products, because
+higher-order features on the raw state explode the ridge matrix.
+Americo's amendment, also adopted: raw sampled triples/quadruples
+(and quintuples) compete **budget-matched at the same feature
+count** against pairs/projection, so the claim is tested, not
+obeyed. Every such screen tracks **Gram/ridge condition number**
+and **incremental held-out gain** over baseline and over the
+projection-pairs arm; **if higher-order products add clean signal,
+raise the projection dimension next** (p128/p192), otherwise they
+stay opt-in. Results: `symbol-bridge/RESULTS-grok-readout.txt`.
+
+First screen under this protocol (2026-12-30, n=640, 30,785 rows,
+budget-matched ~+4k features/arm, lambda 100): baseline cloze
+28.92% / char 42.52%; projection p64 pairs 28.83% / 42.28%; raw
+sampled triples **29.25% / 41.95%** (semantics up, char down);
+offsets, random pairs, raw quadruples and p16 quadruples all worse
+on both. Neither projection nor triples beats baseline on both
+metrics, so production stays flag 19 and the new measurements ship
+as opt-in code: Rust flags QPROJ=64 / QTRI=128 / QQUAD=256 /
+QQUINT=512, identical webpage JS feature maths, daily retrain
+`PF_QUANTUM` wiring behind the held-out regression guard. Render
+learner not wired: fixed DIM=640 NLMS state + continuous-merge JS
+mirror would both change and dilute learned weights for an
+unproven feature. Full table, condition numbers and limits:
+`symbol-bridge/RESULTS-grok-readout.txt`.

@@ -28,6 +28,11 @@ giant training run, almost no rent: GitHub Actions is its heartbeat,
 Render (free tier) is its body, and this repo is its memory — learned
 state is committed back here.
 
+Combinations of oscillators are not tokens to enumerate: the
+continuous phase state superposes multi-body terms implicitly, and
+the readout measures macroscopic observables of it (projection /
+sampled phase products, opt-in; see STACK.md section 18).
+
 ## What exists now (measured, 2026-12-29)
 
 - **Symbol ↔ phase bridge** (`symbol-bridge/`): every character — and

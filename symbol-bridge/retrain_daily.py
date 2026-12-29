@@ -126,6 +126,13 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--n", type=int, default=640)
     ap.add_argument("--lambda", dest="lam", type=float, default=10.0)
+    # Readout flags (2026-12-30): default production 19
+    # (qpair+qpair2+qborn). PF_QUANTUM / --quantum can select the
+    # projection/sampled-product measurements (64=QPROJ, 128=QTRI,
+    # 256=QQUAD, 512=QQUINT, added to 19); the held-out regression
+    # guard below still decides whether the brain embeds.
+    ap.add_argument("--quantum", type=int,
+                    default=int(os.environ.get("PF_QUANTUM", "19")))
     ap.add_argument("--skip-fetch", action="store_true",
                     help="reuse cached corpus/daily + heldout")
     ap.add_argument("--force", action="store_true",
@@ -137,7 +144,8 @@ def main():
     t0 = time.time()
     app = load_render_app()
     report = {"date": datetime.datetime.now(datetime.timezone(datetime.timedelta(hours=8))).date().isoformat(), "n": args.n,
-              "lambda": args.lam, "renders": [], "errors": {}}
+              "lambda": args.lam, "quantum": args.quantum,
+              "renders": [], "errors": {}}
 
     # 1. What have the Render learners learned since yesterday?
     for base in RENDERS:
@@ -268,7 +276,8 @@ def main():
     if os.path.exists(cargo):
         subprocess.run([cargo, "build", "--release"], cwd=HERE, check=True)
     binary = os.path.join(HERE, "target", "release", "phase-symbol-bridge")
-    cmd = [binary, "--daily", f"--n={args.n}", f"--lambda={args.lam}"]
+    cmd = [binary, "--daily", f"--n={args.n}", f"--lambda={args.lam}",
+           f"--quantum={args.quantum}"]
     print("+", " ".join(cmd), flush=True)
     proc = subprocess.run(cmd, cwd=HERE, capture_output=True, text=True)
     print(proc.stdout)
@@ -281,7 +290,7 @@ def main():
 
     weights = json.load(open(os.path.join(HERE, "weights.json")))
     report["weights"] = {k: weights.get(k) for k in
-                         ("n", "diet_chars", "est_train_rows", "lambda",
+                         ("n", "quantum", "diet_chars", "est_train_rows", "lambda",
                           "trained_unix", "heldout")}
     held = weights.get("heldout") or {}
     book_scores = [v[0] for k, v in held.items() if "dialogue" not in k]
