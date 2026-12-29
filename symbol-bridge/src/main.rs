@@ -1,3 +1,5 @@
+// Copyright © 2026 Americo Simoes (OLYSSIPO / SimoesCTT). All rights reserved.
+// Phase Forge Source-Available Licence 1.0 — see LICENSE / COPYRIGHT.md. Not open source.
 //! Phase Symbol Bridge — symbols <-> phases for Phase Forge.
 //!
 //! Americo's missing piece (2026-12-29): "something that turns symbols
