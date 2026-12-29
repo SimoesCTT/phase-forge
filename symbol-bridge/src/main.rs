@@ -61,6 +61,13 @@ pub const QPAIR: u8 = 1; pub const QBORN: u8 = 2; pub const QHAD: u8 = 4; pub co
 // offset lets cross-phase features see a different slice of the ring
 // for +2n features. Screened held-out before shipping (--screen-qpair2).
 pub const QPAIR2: u8 = 16;
+// 32 = multi-hop coupling (2026-12-29, Grok advice): in addition to
+// the nearest-neighbour ring coupling, each oscillator also receives
+// rotated input from i-n/8 and i-n/4 (different timescale bands:
+// index is log-frequency, so these hops couple fast oscillators to
+// slow ones), half strength each. Longer effective memory without
+// new features or readout size; dynamics only.
+pub const QMULTI: u8 = 32;
 impl Cfg { pub fn dim(&self)->usize{ 2*self.n+1 + if self.augment{2*self.n}else{0} + if self.square{2*self.n}else{0}
     + if self.quantum & QPAIR != 0 {2*self.n} else {0}
     + if self.quantum & QPAIR2 != 0 {2*self.n} else {0}
@@ -131,8 +138,18 @@ impl Bridge {
             let prev = if i == 0 { self.cfg.n - 1 } else { i - 1 };
             let rr = self.decay[i] * (self.cos_t[i] * pr[i] - self.sin_t[i] * pi[i]);
             let ri = self.decay[i] * (self.sin_t[i] * pr[i] + self.cos_t[i] * pi[i]);
-            let cr = self.cfg.coupling * (gc * pr[prev] - gs * pi[prev]);
-            let ci = self.cfg.coupling * (gs * pr[prev] + gc * pi[prev]);
+            let mut cr = self.cfg.coupling * (gc * pr[prev] - gs * pi[prev]);
+            let mut ci = self.cfg.coupling * (gs * pr[prev] + gc * pi[prev]);
+            if self.cfg.quantum & QMULTI != 0 {
+                // Multi-hop: couple across timescale bands (n/8, n/4
+                // back on the ring), golden-angle rotation, half
+                // strength each so total coupling energy is comparable.
+                for off in [self.cfg.n / 8, self.cfg.n / 4] {
+                    let j = (i + self.cfg.n - off.max(1)) % self.cfg.n;
+                    cr += 0.5 * self.cfg.coupling * (gc * pr[j] - gs * pi[j]);
+                    ci += 0.5 * self.cfg.coupling * (gs * pr[j] + gc * pi[j]);
+                }
+            }
             let mut zr = rr + cr + self.cfg.alpha * self.code_r[sym][i];
             let mut zi = ri + ci + self.cfg.alpha * self.code_i[sym][i];
             if let Some(pat) = &pair_pat { let (r, im) = &**pat; zr += self.cfg.alpha * 0.7 * r[i]; zi += self.cfg.alpha * 0.7 * im[i]; }
@@ -756,6 +773,64 @@ impl Ngram {
     }
 }
 
+
+/// Dump horizon training + cloze + char-eval features for GPU ridge
+/// solve (Kaggle, 2026-12-29 Grok scale advice): reservoir streaming
+/// stays Rust/CPU, the superlinear normal-equation accumulation and
+/// Cholesky move to GPU (PyTorch). Files: <prefix>-train.bin f32 LE
+/// [rows,dim], -targets.bin u8 [rows,8], -weights.bin f32 [rows],
+/// -cloze-<book>.bin f32 [items,dim] pre-word features + .txt
+/// candidates, -char-<book>.bin/-targets.bin held-out stream sample.
+pub fn dump_semantics(cfg: Cfg, lit_ids: &[usize], stride: usize, ww: f64,
+                      items: &[(&str, Vec<Cloze>, Vec<usize>)], prefix: &str) {
+    use std::io::Write;
+    let d = cfg.dim();
+    let mut br = Bridge::new(cfg);
+    let mut tf = std::io::BufWriter::new(std::fs::File::create(format!("{}-train.bin", prefix)).unwrap());
+    let mut tg = std::io::BufWriter::new(std::fs::File::create(format!("{}-targets.bin", prefix)).unwrap());
+    let mut wt = std::io::BufWriter::new(std::fs::File::create(format!("{}-weights.bin", prefix)).unwrap());
+    let mut rows = 0usize;
+    for t in 0..lit_ids.len().saturating_sub(9) {
+        br.step_state(lit_ids[t]);
+        if t < 200 || t % stride != 0 { continue; }
+        let f = br.feature(lit_ids[t]);
+        for v in &f { tf.write_all(&(*v as f32).to_le_bytes()).unwrap(); }
+        for h in 0..8 { tg.write_all(&[lit_ids[t + 1 + h] as u8]).unwrap(); }
+        let w = if lit_ids[t] == sym_id(' ') { ww } else { 1.0 };
+        wt.write_all(&(w as f32).to_le_bytes()).unwrap();
+        rows += 1;
+    }
+    drop(tf); drop(tg); drop(wt);
+    for (b, it, hids) in items {
+        let mut cf = std::io::BufWriter::new(std::fs::File::create(format!("{}-cloze-{}.bin", prefix, b)).unwrap());
+        let mut ct = String::new();
+        for item in it {
+            let mut br = Bridge::new(cfg);
+            let mut f = vec![];
+            for &sy in &item.context { f = br.step(sy); }
+            for v in &f { cf.write_all(&(*v as f32).to_le_bytes()).unwrap(); }
+            ct.push_str(&item.cands.join("\t")); ct.push('\n');
+        }
+        drop(cf);
+        std::fs::write(format!("{}-cloze-{}.txt", prefix, b), ct).unwrap();
+        // held-out char sample, stride 10 (same as eval_stream_stride)
+        let mut br = Bridge::new(cfg);
+        let mut xf = std::io::BufWriter::new(std::fs::File::create(format!("{}-char-{}.bin", prefix, b)).unwrap());
+        let mut xt = std::io::BufWriter::new(std::fs::File::create(format!("{}-char-{}-targets.bin", prefix, b)).unwrap());
+        for t in 0..hids.len().saturating_sub(1) {
+            br.step_state(hids[t]);
+            if t < 200 || t % 10 != 0 { continue; }
+            let f = br.feature(hids[t]);
+            for v in &f { xf.write_all(&(*v as f32).to_le_bytes()).unwrap(); }
+            xt.write_all(&[hids[t + 1] as u8]).unwrap();
+        }
+    }
+    std::fs::write(format!("{}-meta.txt", prefix),
+        format!("dim={} rows={} n={} stride={} quantum={} coupling={} decay={} wordweight={}\n",
+                d, rows, cfg.n, stride, cfg.quantum, cfg.coupling, cfg.decay_scale, ww)).unwrap();
+    println!("DUMP {} dim={} rows={}", prefix, d, rows);
+}
+
 fn main() {
     let t0 = Instant::now();
     let text = std::fs::read_to_string("corpus/americo.txt").expect("corpus/americo.txt");
@@ -802,11 +877,17 @@ fn main() {
         for (b, it, _) in &items { println!("SEMANTICS baseline ngram4 {} {:.4} elapsed {:?}", b, ng.cloze_accuracy(it), tng.elapsed()); }
         if std::env::args().any(|a| a == "--horizon") {
             let decay = decays[0];
-            let cfg = Cfg { n: nn, alpha: 2.0, decay_scale: decay, coupling: 0.10,
+            let coupling: f64 = arg("--coupling=").and_then(|v| v.parse().ok()).unwrap_or(0.10);
+            let quantum: u8 = arg("--quantum=").and_then(|v| v.parse().ok()).unwrap_or(QPAIR | QPAIR2 | QBORN);
+            let cfg = Cfg { n: nn, alpha: 2.0, decay_scale: decay, coupling,
                             augment: true, square: true, pair_tri: true,
-                            quantum: QPAIR | QPAIR2 | QBORN, phase_tokens: true };
+                            quantum, phase_tokens: true };
             let t1 = Instant::now();
             let ww: f64 = arg("--wordweight=").and_then(|v| v.parse().ok()).unwrap_or(1.0);
+            if let Some(prefix) = arg("--dump=") {
+                dump_semantics(cfg, &lit_ids, stride, ww, &items, &prefix);
+                return;
+            }
             let (xtx, xty) = collect_horizon(cfg, &lit_ids, stride, 8, ww);
             let ro = Readout::fit(&xtx, &xty, 10.0);
             let ro1 = Readout { w: ro.w.iter().map(|r| r[..n_sym()].to_vec()).collect() };
@@ -814,8 +895,8 @@ fn main() {
                 let metrics = cloze_horizon_accuracy(cfg, &ro, 8, it);
                 let (e1, e5, tot) = eval_stream_stride(cfg, &ro1, hids, 10);
                 let ms: Vec<String> = metrics.iter().map(|(k, v)| format!("{}={:.4}", k, v)).collect();
-                println!("SEMANTICS-HORIZON n={} stride={} decay={} wordweight={} {} {} char_top1 {:.4} char_top5 {:.4} scored {} elapsed {:?}",
-                    nn, stride, decay, ww, b, ms.join(" "), e1, e5, tot, t1.elapsed());
+                println!("SEMANTICS-HORIZON n={} stride={} decay={} coupling={} quantum={} wordweight={} {} {} char_top1 {:.4} char_top5 {:.4} scored {} elapsed {:?}",
+                    nn, stride, decay, coupling, quantum, ww, b, ms.join(" "), e1, e5, tot, t1.elapsed());
             }
             return;
         }
@@ -1244,7 +1325,8 @@ mod tests {
         // AERA Quantum flags: feature length matches dim for every
         // combination; entangling coupling changes the phase state.
         for q in [0u8, QPAIR, QBORN, QHAD, QPAIR | QBORN, QENT, QENT | QPAIR,
-                  QPAIR | QBORN | QHAD | QENT, QPAIR | QPAIR2 | QBORN, QPAIR2 | QBORN] {
+                  QPAIR | QBORN | QHAD | QENT, QPAIR | QPAIR2 | QBORN, QPAIR2 | QBORN,
+                  QMULTI, QPAIR | QPAIR2 | QBORN | QMULTI, QPAIR | QPAIR2 | QBORN | QENT] {
             let cfg = Cfg { n: 64, alpha: 2.0, decay_scale: 0.75, coupling: 0.1,
                             augment: true, square: true, pair_tri: true, quantum: q, phase_tokens: false };
             let mut b = Bridge::new(cfg);
@@ -1263,6 +1345,16 @@ mod tests {
         }
         let dist: f64 = f1.iter().zip(&f2).map(|(x, y)| (x - y).powi(2)).sum::<f64>().sqrt();
         assert!(dist > 0.1, "qent dist {}", dist);
+        // Multi-hop coupling changes state, adds no features.
+        let multi = Cfg { quantum: QMULTI, ..base };
+        assert_eq!(multi.dim(), base.dim());
+        let (mut b1, mut b2) = (Bridge::new(base), Bridge::new(multi));
+        let (mut f1, mut f2) = (vec![], vec![]);
+        for c in "multi hop couples timescales".chars() {
+            f1 = b1.step(sym_id(c)); f2 = b2.step(sym_id(c));
+        }
+        let dist: f64 = f1.iter().zip(&f2).map(|(x, y)| (x - y).powi(2)).sum::<f64>().sqrt();
+        assert!(dist > 0.1, "qmulti dist {}", dist);
     }
     #[test]
     fn learns_a_pattern() {
