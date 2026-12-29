@@ -56,8 +56,10 @@ state is committed back here.
   - **Daily Render→webpage merge** (`symbol-bridge/retrain_daily.py`):
     Render weights cannot be averaged into the webpage brain
     (ensembling hurt held-out accuracy), so Render's diet merges —
-    the webpage brain is retrained daily, bigger, on Render's 24
-    books, licence-clean feeds and teacher dialogue plus Aegis and
+    the webpage brain is retrained daily, bigger, on a rotating
+    48-book subset of Render's 600-title public-domain catalogue
+    (no-repeat shards; widened 2026-12-30), licence-clean feeds
+    and teacher dialogue plus Aegis and
     Americo's literature (6.1M diet chars first run). Held-out books
     top-1 44.2%, up from 43.1% (512-oscillator brain); held-out
     dialogue 43.9%. See `symbol-bridge/RESULTS-daily-merge.txt`.

@@ -167,11 +167,23 @@ Everything Phase Forge learns from is **licence-clean**. No pirated
 text, no stolen weights. Commercial corpora are replaced with
 licence-clean equivalents.
 
-**Books — 24 Project Gutenberg public-domain titles**, fetched by the
-learners themselves, boilerplate stripped, rotated across brains.
-Includes dialogue plays (*The Importance of Being Earnest*,
-*Pygmalion*, *Romeo and Juliet*) plus Austen, Brontë, Wilde, Wells,
-Twain, Alcott, Stevenson, Dickens and more. The daily merge also
+**Books — 600 Project Gutenberg public-domain titles** (widened
+2026-12-30 from 24, which the learners were rereading in a loop).
+The catalogue was generated from Gutenberg's own `pg_catalog.csv`:
+English fiction/drama, every author died ≤1930, duplicate editions
+removed, stride-sampled for variety; the original 24 (dialogue plays
+*The Importance of Being Earnest*, *Pygmalion*, *Romeo and Juliet*,
+Austen, Brontë, Wilde, Wells, Twain, Alcott, Stevenson, Dickens)
+are appended last and seeded as already read. Held-out benchmark
+books (*Northanger Abbey*, *A Tale of Two Cities*, *Oliver Twist*)
+are excluded. **No-repeat logic:** the 8 brains (2 Renders × 4) each
+own a deterministic shard of the catalogue and do not repeat a book
+until their shard is exhausted; read book IDs and per-brain catalogue
+cursors persist in the GitHub state commit. Honest limit: Render 2
+has no GitHub token, so on redeploy it reloads Render 1's read set
+and resumes its own shard from a step-derived cursor — it may re-read
+part of its shard, never the original 24. `/health` reports
+`book_count` and `books_read`. The daily merge also
 trains on Americo's own books (*The Secret Route*, *Lion of the Sea*,
 Salazar, Delgado in Portuguese, *Liburu Zaharra*, Hesiod compilation)
 and his Aegis docs/code. Manuscripts are learned from, never
@@ -229,7 +241,8 @@ bigger webpage brain on Render's full licence-clean diet.
 
 Each run it:
 
-1. Fetches both Render `/health` + `/state`, the 24 books, fresh feed
+1. Fetches both Render `/health` + `/state`, a rotating 48-book
+   subset of the 600-title catalogue (full cycle ~12 days), fresh feed
    items, and teacher rows with day-advanced offsets.
 2. Trains the 640-oscillator brain (first run: 6,105,194 diet chars,
    ~98,570 readout rows, 881 seconds).

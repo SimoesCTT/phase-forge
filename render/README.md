@@ -47,11 +47,15 @@ Quantum Engine primitives; no quantum hardware or speedup claim.
 Both Render learners (identical code, hostname-sharded book starts so
 they do not duplicate each other) now self-feed continuously:
 
-- **Books/dialogue:** 24 Project Gutenberg public-domain titles
-  (was 8), including dialogue-heavy plays — *The Importance of Being
-  Earnest*, *Pygmalion*, *Romeo and Juliet* — plus Austen, Brontë,
-  Wilde, Wells, Twain, Alcott, Stevenson. Gutenberg header/footer
-  boilerplate is stripped before learning.
+- **Books/dialogue:** 600 Project Gutenberg public-domain titles
+  (widened 2026-12-30 from 24, which were being reread in a loop;
+  catalogue from Gutenberg's `pg_catalog.csv`: English fiction/drama,
+  authors died ≤1930, duplicates removed, held-out benchmark books
+  excluded, original 24 appended and seeded as read). Each of the 8
+  brains owns a deterministic catalogue shard and does not repeat a
+  book until its shard is exhausted; read IDs persist in the state
+  commit (Render 2, tokenless, may re-read part of its shard after a
+  redeploy). Gutenberg header/footer boilerplate is stripped.
 - **RSS/Atom tech+science, polled every 30 min, new items only**
   (seen-item hashes persist in the GitHub state commit; max 10 items
   per feed per poll, text capped, learned in small chunks so HTTP and

@@ -13,8 +13,9 @@ webpage brain 43.1% next-char top-1, Render ensemble alone 13.5%
 as served (22.6% scored pre-step, its old training alignment), and
 adding Render scores at weight 0.2 *lowered* the webpage to 42.7%.
 So Render's learning merges the honest way: retrain the webpage
-brain, bigger, every day, on everything Render ingests — the 24
-Gutenberg books, the licence-clean RSS/API feeds, and the
+brain, bigger, every day, on everything Render ingests — a rotating
+48-book subset of the 600-title Gutenberg catalogue (2026-12-30;
+full catalogue cycles in ~13 days), the licence-clean RSS/API feeds, and the
 Dolly/OpenAssistant distillation-teacher dialogue — plus Aegis and
 Americo's literature corpus when present locally.
 
@@ -42,7 +43,7 @@ DAILY = os.path.join(HERE, "corpus", "daily")
 HELDOUT = os.path.join(HERE, "corpus", "heldout")
 RENDERS = ["https://phase-forge.onrender.com",
            "https://phase-forge-v4h3.onrender.com"]
-# Held-out books: in neither the Render 24 nor the literature corpus.
+# Held-out books: excluded from the 600-book catalogue and literature corpus.
 HELDOUT_BOOKS = [(121, "northanger"), (98, "tale"), (730, "oliver")]
 BASELINE_HELDOUT_TOP1 = 0.4313  # 512-osc webpage brain, measured above
 
@@ -53,6 +54,20 @@ def load_render_app():
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)  # creates BRAINS; starts no threads
     return mod
+
+
+def daily_books(app, doy, count=48):
+    """Rotating subset of the widened catalogue (2026-12-30).
+
+    The catalogue's last ORIGINAL_BOOKS entries are the original 24
+    (already partly in the literature corpus); rotation runs over the
+    new titles so each day's webpage brain reads fresh books, cycling
+    the full new catalogue in about 12 days. Held-out books are not in
+    the catalogue at all.
+    """
+    new = app.BOOKS[:-getattr(app, "ORIGINAL_BOOKS", 24)]
+    start = (doy * count) % len(new)
+    return [new[(start + i) % len(new)] for i in range(count)]
 
 
 def fetch_json(url, timeout=90):
@@ -160,9 +175,12 @@ def main():
         "literature-test")
 
     if not args.skip_fetch:
-        # 3. Render's 24 Gutenberg books (cached; public domain).
-        lit_ids = {1342, 2701, 84, 1661, 1400, 219, 2814, 11, 64317}
-        for gid, title in app.BOOKS:
+        # 3. Rotating catalogue subset (cached; public domain).
+        doy = datetime.datetime.now(datetime.timezone(datetime.timedelta(hours=8))).timetuple().tm_yday
+        todays = daily_books(app, doy)
+        report["catalogue_size"] = len(app.BOOKS)
+        report["daily_books"] = [t for _g, t in todays]
+        for gid, title in todays:
             p = os.path.join(DAILY, f"book-{gid}.txt")
             if not os.path.exists(p):
                 try:
@@ -170,10 +188,7 @@ def main():
                 except Exception as e:
                     report["errors"][f"book-{gid}"] = str(e)[:160]
                     continue
-            # Books already in the literature corpus are covered above;
-            # the other 15 are Render's extra diet (plays included).
-            if gid not in lit_ids:
-                add(200, p, 150000, f"render-book:{title}")
+            add(400, p, 120000, f"catalogue-book:{title}")
         # 4. Licence-clean feeds + Wikipedia/OpenAlex/EuropePMC + code.
         feed_texts = []
         for name, url, _lic in app.FEEDS:
@@ -221,10 +236,13 @@ def main():
                 except Exception as e:
                     report["errors"][f"heldout-{name}"] = str(e)[:160]
     else:
-        for gid, title in app.BOOKS:
-            if gid not in {1342, 2701, 84, 1661, 1400, 219, 2814, 11, 64317}:
-                add(200, os.path.join(DAILY, f"book-{gid}.txt"), 150000,
-                    f"render-book:{title}")
+        doy = datetime.datetime.now(datetime.timezone(datetime.timedelta(hours=8))).timetuple().tm_yday
+        todays = daily_books(app, doy)
+        report["catalogue_size"] = len(app.BOOKS)
+        report["daily_books"] = [t for _g, t in todays]
+        for gid, title in todays:
+            add(400, os.path.join(DAILY, f"book-{gid}.txt"), 120000,
+                f"catalogue-book:{title}")
 
     add(8, os.path.join(DAILY, "feeds.txt"), 60000, "feeds")
     add(10, os.path.join(DAILY, "teacher.txt"), 160000, "teacher-dialogue")

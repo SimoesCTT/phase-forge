@@ -63,8 +63,301 @@ ALPHA = 2.0        # symbol injection strength (bridge winner)
 DECAY_SCALE = 0.75
 COUPLING = 0.16
 LR = 0.05          # NLMS step
-BOOKS = [  # Project Gutenberg, public domain; dialogue-heavy plays
-    # and novels included on purpose: conversation shape, not just prose.
+# Diet catalogue (2026-12-30): 600 Project Gutenberg public-domain
+# English fiction/drama titles from Gutenberg's pg_catalog.csv
+# (Language=en, fiction/drama subjects, authors died <=1930,
+# duplicates removed). Original 24 appended last, seeded as read.
+# Held-out benchmark books (121/98/730) excluded. Mirror of the Rust
+# learner catalogue in render/learner/src/main.rs -- keep in sync.
+BOOKS = [
+    (15, "Moby-Dick; or, The Whale"), (55, "The Wonderful Wizard of Oz"),
+    (108, "The Return of Sherlock Holmes"), (128, "The Arabian Nights Entertainments"),
+    (141, "Mansfield Park"), (165, "McTeague: A Story of San Francisco"),
+    (208, "Daisy Miller: A Study"), (225, "At the Back of the North Wind"),
+    (286, "Laddie: A True Blue Story"), (310, "Before Adam"),
+    (332, "The Burial of the Guns"), (358, "The Scarlet Car"),
+    (380, "Weir of Hermiston: An Unfinished Romance"), (420, "Dorothy and the Wizard in Oz"),
+    (432, "The Ambassadors"), (459, "The White People"),
+    (484, "Poor and Proud; Or, The Fortunes of Katy Redburn: A Story for Young Folks"), (506, "The Shuttle"),
+    (520, "The Life and Adventures of Santa Claus"), (537, "Tales of Terror and Mystery"),
+    (580, "The Pickwick Papers"), (638, "An Outcast of the Islands"),
+    (647, "The Dynamiter"), (696, "The Castle of Otranto"),
+    (708, "The Princess and the Goblin"), (726, "A Psychological Counter-Current in Recent Fiction"),
+    (773, "Lord Arthur Savile's Crime; The Portrait of Mr. W.H., and Other Stories"), (790, "Lady Windermere's Fan"),
+    (821, "Dombey and Son"), (850, "Tom Grogan"),
+    (869, "The Soul of Nicholas Snyders; Or, The Miser of Zandam"), (882, "Sketches by Boz, Illustrative of Every-Day Life and Every-Day People"),
+    (903, "The White Company"), (928, "Alice's Adventures in Wonderland HTML Edition"),
+    (959, "The Lost Princess of Oz"), (976, "Tanglewood Tales"),
+    (1026, "The Diary of a Nobody"), (1044, "Extract from Captain Stormfield's Visit to Heaven"),
+    (1064, "The Masque of the Red Death"), (1083, "The Arrow of Gold: A Story Between Two Notes"),
+    (1107, "The Taming of the Shrew"), (1116, "The Merry Wives of Windsor"),
+    (1127, "Othello"), (1144, "In the Cage"),
+    (1173, "The Economist"), (1195, "Glasses"),
+    (1210, "Kwaidan: Stories and Studies of Strange Things"), (1240, "The Playboy of the Western World: A Comedy in Three Acts"),
+    (1289, "Three Ghost Stories"), (1312, "Selected Stories of Bret Harte"),
+    (1352, "An Old Maid"), (1374, "Vendetta"),
+    (1394, "The Holly-Tree"), (1413, "Tom Tiddler's Ground"),
+    (1424, "Castle Rackrent"), (1433, "The Red Inn"),
+    (1449, "The Valley of the Moon"), (1463, "The Private Papers of Henry Ryecroft"),
+    (1476, "Chance: A Tale in Two Parts"), (1489, "The New McGuffey First Reader"),
+    (1547, "Sir Thomas More"), (1571, "Critias"),
+    (1596, "Smoke Bellew"), (1621, "Miss or Mrs.?"),
+    (1628, "My Lady's Money"), (1649, "Ferragus, Chief of the Dévorants"),
+    (1668, "The Tapestried Chamber, and Death of the Laird's Jock"), (1686, "The Secret of the Night"),
+    (1715, "Eugenie Grandet"), (1742, "Miss Civilization: A Comedy in One Act"),
+    (1757, "The Cruise of the Dolphin"), (1764, "Billy and the Big Stick"),
+    (1812, "A Prince of Bohemia"), (1821, "A Charmed Life"),
+    (1829, "Mae Madden"), (1867, "The Diary of a Goose Girl"),
+    (1899, "The Village Rector"), (1917, "The Queen of Hearts"),
+    (1941, "Letters of Two Brides"), (1967, "The Brotherhood of Consolation"),
+    (1993, "Told After Supper"), (2037, "Novel Notes"),
+    (2079, "From the Memoirs of a Minister of France"), (2129, "Murad the Unlucky, and Other Tales"),
+    (2166, "King Solomon's Mines"), (2185, "Maruja"),
+    (2271, "He Fell in Love with His Wife"), (2283, "The Lost Road"),
+    (2315, "The Flag-Raising"), (2343, "The Adventure of Wisteria Lodge"),
+    (2350, "His last bow"), (2366, "The Beldonald Holbein"),
+    (2400, "Vikram and the Vampire: Classic Hindu Tales of Adventure, Magic, and Romance"), (2429, "Lost Face"),
+    (2451, "Caught in the Net"), (2486, "Queer Little Folks"),
+    (2508, "Stories in Light and Shadow"), (2524, "My Lady Ludlow"),
+    (2536, "Amphitryon"), (2550, "Tales of Trail and Town"),
+    (2574, "On the Frontier"), (2601, "Heartsease; Or, The Brother's Wife"),
+    (2648, "George Cruikshank"), (2692, "A Protegee of Jack Hamlin's, and Other Stories"),
+    (2705, "Sally Dows"), (2717, "Nona Vincent"),
+    (2727, "Allan's Wife"), (2744, "Mary Stuart Celebrated Crimes"),
+    (2750, "Joan of Naples Celebrated Crimes"), (2758, "Marquise De Ganges Celebrated Crimes"),
+    (2777, "Cabbages and Kings"), (2795, "Bob, Son of Battle"),
+    (2830, "Reginald"), (2855, "Elissa; Or, The Doom of Zimbabwe"),
+    (2865, "Otto of the Silver Hand"), (2992, "The Middle-Class Gentleman"),
+    (3027, "The Orange Fairy Book"), (3048, "The Little Duke: Richard the Fearless"),
+    (3090, "Complete Original Short Stories of Guy De Maupassant"), (3105, "That Fortune"),
+    (3155, "She"), (3179, "The American Claimant"),
+    (3189, "Sketches New and Old"), (3268, "The Mysteries of Udolpho"),
+    (3324, "A Rebellious Heroine"), (3374, "The Entire March Family Trilogy"),
+    (3404, "April Hopes"), (3465, "Under Two Flags"),
+    (3499, "Jo's Boys"), (3619, "Cousin Maude"),
+    (3655, "The Parent's Assistant; Or, Stories for Children"), (3696, "The Prince and the Page: A Story of the Last Crusade"),
+    (3712, "The Chateau of Prince Polignac"), (3719, "The Mistletoe Bough"),
+    (3770, "A Second Book of Operas"), (3802, "The Lerouge Case"),
+    (3818, "By Reef and Palm"), (3922, "The Red Lily — Complete"),
+    (3953, "Cinq-Mars"), (3995, "Madame Chrysantheme — Complete"),
+    (4032, "Atlantis: The Antedeluvian World"), (4070, "The Master Builder"),
+    (4216, "Touch and Go: A Play in Three Acts"), (4246, "Beulah"),
+    (4268, "Cousin Phillis"), (4281, "Helen's Babies"),
+    (4299, "The Whirlpool"), (4308, "The Town Traveller"),
+    (4347, "My Young Alcides: A Faded Photograph"), (4379, "The Fortunate Youth"),
+    (4398, "The Tides of Barnegat"), (4460, "Beauchamp's Career — Complete"),
+    (4492, "Farina"), (4516, "Peter: A Novel of Which He is Not the Hero"),
+    (4558, "Barry Lyndon"), (4591, "After a shadow, and other stories"),
+    (4599, "The Small House at Allington"), (4617, "Woman's Trials; Or, Tales and Sketches from the Life around Us"),
+    (4625, "Lizzy Glenn; Or, The Trials of a Seamstress"), (4631, "The Hand but Not the Heart; Or, The Life-Trials of Jessie Loring"),
+    (4661, "Madame Aubin"), (4680, "Manuel Pereira; Or, The Sovereign Rule of South Carolina"),
+    (4707, "The Valley of Silent Men: A Story of the Three River Country"), (4743, "The Country Beyond: A Romance of the Wilderness"),
+    (4763, "The Game of Logic"), (4796, "Jack Tier; Or, The Florida Reef"),
+    (4926, "The Age of Chivalry"), (4954, "Laicus; Or, the Experiences of a Layman in a Country Parish."),
+    (4989, "A Sweet Girl Graduate"), (5051, "The Morals of Marcus Ordeyne : a Novel"),
+    (5100, "Alaeddin and the Enchanted Lamp"), (5141, "What Katy Did at School"),
+    (5169, "Hardscrabble; or, the fall of Chicago: a tale of Indian warfare"), (5227, "Sant' Ilario"),
+    (5256, "The History of the Life of the Late Mr. Jonathan Wild the Great"), (5306, "Down the Ravine"),
+    (5339, "Peter Schlemihl"), (5435, "The Stillwater Tragedy"),
+    (5589, "The Elixir"), (5618, "Six Plays"),
+    (5651, "Dreams and Dream Stories"), (5680, "Heroic Romances of Ireland, Translated into English Prose and Verse — Complete"),
+    (5744, "The Fat and the Thin"), (5770, "The Rover Boys in the Jungle; Or, Stirring Adventures in Africa"),
+    (5834, "Bimbi: Stories for Children"), (5871, "Green Fancy"),
+    (5898, "Jess"), (5972, "A Fascinating Traitor: An Anglo-Indian Story"),
+    (5990, "Rosamond, or, the Youthful Error: A Tale of Riverside; And Other Stories"), (6013, "Viola Gwyn"),
+    (6043, "The Spanish Tragedie"), (6059, "Confession; Or, The Blind Heart. A Domestic Story"),
+    (6082, "Our Pilots in the Air"), (6102, "From Jest to Earnest"),
+    (6168, "Fifty Famous People: A Book of Short Stories"), (6364, "Warlock o' Glenwarlock: A Homely Romance"),
+    (6376, "Self-Raised; Or, From the Depths"), (6436, "Castle Nowhere"),
+    (6455, "The Little Lady of the Big House"), (6490, "The Betrothed"),
+    (6571, "The Queen Pedauque"), (6650, "Immensee"),
+    (6680, "The Bores: A Comedy in Three Acts"), (6731, "The Duenna: A Comic Opera"),
+    (6757, "Fanny, the Flower-Girl; or, Honesty Rewarded. To Which are Added Other Tales"), (6784, "Love and Intrigue: A Tragedy"),
+    (6801, "Beverly of Graustark"), (6850, "Esther : a book for girls"),
+    (6905, "The Boy Aviators in Africa; Or, an Aerial Ivory Trail"), (6936, "Robinson Crusoe — in Words of One Syllable"),
+    (7005, "The Antiquary — Complete"), (7062, "A Daughter of Fife"),
+    (7085, "Fanshawe"), (7102, "Adventures of Huckleberry Finn, Chapters 11 to 15"),
+    (7114, "Une Vie, a Piece of String and Other Stories"), (7165, "The Legends of Saint Patrick"),
+    (7241, "Fables of La Fontaine — a New Edition, with Notes"), (7311, "The Leatherwood God"),
+    (7359, "Indian Summer"), (7410, "The Minister's Charge; Or, The Apprenticeship of Lemuel Barker"),
+    (7447, "The Rising of the Court"), (7487, "Count Alarcos; a Tragedy"),
+    (7529, "The Reverberator"), (7671, "What Will He Do with It? — Complete"),
+    (7761, "Falkland, Complete"), (7823, "The Attaché; or, Sam Slick in England — Complete"),
+    (7835, "Lothair"), (7866, "An Ambitious Man"),
+    (7891, "The Dead Alive"), (7929, "Parisians in the Country"),
+    (7986, "Plays by Anton Chekhov, Second Series"), (8079, "Pamela Giraud: A Play in Five Acts"),
+    (8128, "In Ghostly Japan"), (8188, "The Mysterious Key and What It Opened"),
+    (8374, "Alton Locke, Tailor and Poet: An Autobiography"), (8404, "Jane Talbot"),
+    (8443, "The Mysteries of Montreal: Being Recollections of a Female Physician"), (8491, "Chronicle of the Cid"),
+    (8564, "Life and Travels of Mungo Park"), (8604, "The House of Atreus; Being the Agamemnon, the Libation bearers, and the Furies"),
+    (8659, "Sabbath in Puritan New England"), (8681, "The Face and the Mask"),
+    (8732, "Through the Fray: A Tale of the Luddite Riots"), (8873, "The Isle of Unrest"),
+    (8883, "A Love Story"), (8914, "England, My England"),
+    (8944, "The Elect Lady"), (9070, "The Imaginary Invalid"),
+    (9102, "Run to Earth: A Novel"), (9176, "Queen Mary; and, Harold"),
+    (9192, "The Channings: A Story"), (9205, "Sights from a Steeple (From \"Twice Told Tales\")"),
+    (9211, "The Sister Years (From \"Twice Told Tales\")"), (9218, "Footprints on the Sea-Shore (From \"Twice Told Tales\")"),
+    (9225, "Monsieur du Miroir (From \"Mosses from an Old Manse\")"), (9231, "Earth's Holocaust (From \"Mosses from an Old Manse\")"),
+    (9239, "Old News (From: \"The Snow Image and Other Twice-Told Tales\")"), (9258, "The Miraculous Pitcher (From: \"A Wonder-Book for Girls and Boys\")"),
+    (9305, "One Day's Courtship, and The Heralds of Fame"), (9329, "The Widow O'Callaghan's Boys"),
+    (9387, "Theresa Marchmont, or, the Maid of Honour: A Tale"), (9475, "The Lovels of Arden"),
+    (9499, "The Dream"), (9616, "Ramuntcho"),
+    (9763, "Alice, or the Mysteries — Book 01"), (9770, "Alice, or the Mysteries — Book 08"),
+    (9788, "Ned Myers, or, a Life Before the Mast"), (9838, "Strong Hearts"),
+    (9968, "The Young Woodsman; Or, Life in the Forests of Canada"), (10009, "Wild Northern Scenes; Or, Sporting Adventures with the Rifle and the Rod"),
+    (10087, "Old Lady Number 31"), (10123, "Aunt Jane's Nieces"),
+    (10234, "Old Creole Days: A Story of Creole Life"), (10340, "Dab Kinzer: A Story of a Growing Boy"),
+    (10368, "The Vizier of the Two-Horned Alexander"), (10433, "A Flock of Girls and Boys"),
+    (10519, "Mercy Philbrick's Choice"), (10606, "Hamlet A Study with the Text of the Folio of 1623"),
+    (10737, "Book about Animals"), (10778, "The Prose Marmion: A Tale of the Scottish Border"),
+    (10865, "Play-Making: A Manual of Craftsmanship"), (10926, "Saxe Holm's Stories First Series"),
+    (11007, "Jemmy Stubbins, or the Nailer Boy Illustrations of the Law of Kindness"), (11058, "Jack Archer: A Tale of the Crimea"),
+    (11111, "Only an Irish Boy; Or, Andy Burke's Fortunes"), (11144, "Somewhere in France"),
+    (11257, "Little Folks Astray"), (11346, "The Saint's Tragedy"),
+    (11470, "His big opportunity"), (11603, "The House of Cobwebs and Other Stories"),
+    (11661, "The Piper: A Play in Four Acts"), (11723, "Among the Trees at Elmridge"),
+    (11913, "Mr. Meeson's Will"), (12016, "The Merchant of Berlin: An Historical Novel"),
+    (12047, "Legends of the Madonna as Represented in the Fine Arts"), (12141, "The Spanish Curate: A Comedy"),
+    (12191, "The Red Axe"), (12224, "We Girls: a Home Story"),
+    (12304, "Nancy: A Novel"), (12352, "Iola Leroy; Or, Shadows Uplifted"),
+    (12386, "Samantha at the St. Louis Exposition"), (12442, "In the Days of My Youth: A Novel"),
+    (12555, "The tragedy of the Korosko"), (12609, "Back to the Woods: The Story of a Fall from Grace"),
+    (12680, "Children of the Ghetto: A Study of a Peculiar People"), (12734, "The Young Engineers in Colorado; Or, At Railroad Building in Earnest"),
+    (12793, "Cobwebs from an Empty Skull"), (12850, "A Philological Essay Concerning the Pygmies of the Ancients"),
+    (12952, "Four Boy Hunters; Or, The Outing of the Gun Club"), (13032, "The Book of Noodles Stories of Simpletons; or, Fools and Their Follies"),
+    (13191, "The Cross of Berny; Or, Irene's Lovers"), (13276, "The Mission"),
+    (13340, "Mr. Isaacs, A Tale of Modern India"), (13438, "A King's Comrade: A Story of Old Hereford"),
+    (13483, "The Drama"), (13554, "Aftermath Part second of \"A Kentucky Cardinal\""),
+    (13679, "Andrew the Glad"), (13801, "Harvest"),
+    (13879, "The Death of Balder"), (13932, "Whosoever Shall Offend"),
+    (14051, "The End of the World: A Love Story"), (14195, "The Haunted and the Haunters; Or, The House and the Brain"),
+    (14246, "Mercadet: A Comedy in Three Acts"), (14368, "Hebraic Literature; Translations from the Talmud, Midrashim and Kabbala"),
+    (14414, "Lancashire Idylls (1898)"), (14454, "The Doctor's Dilemma"),
+    (14548, "The Laws of Candy Beaumont & Fletcher's Works (3 of 10)"), (14610, "Miss Elliot's Girls: Stories of Beasts, Birds, and Butterflies"),
+    (14654, "A Daughter of the Snows"), (14682, "My Friend Prospero"),
+    (14762, "Now or Never; Or, The Adventures of Bobby Bright: A Story for Young Folks"), (14844, "The Taming of Red Butte Western"),
+    (14876, "The Forest Runners: A Story of the Great War Trail in Early Kentucky"), (14903, "The Knights of the White Shield Up-the-Ladder Club Series, Round One Play"),
+    (14967, "A Gentleman Vagabond and Some Others"), (15067, "The Cathedral"),
+    (15123, "David Lockwin—The People's Idol"), (15183, "The Tragedy of the Chain Pier Everyday Life Library No. 3"),
+    (15247, "John Henry Smith: A humorous romance of outdoor life"), (15321, "Tracy Park: A Novel"),
+    (15383, "The Photoplay: A Psychological Study"), (15465, "Parisian Points of View"),
+    (15538, "Hetty Gray;"), (15585, "Humorous Masterpieces from American Literature"),
+    (15621, "The Story of Jack and the Giants"), (15727, "Gritli's Children"),
+    (15792, "Folk lore"), (15852, "The Texan Star: The Story of a Great Fight for Liberty"),
+    (15875, "The Unseen Bridegroom; Or, Wedded For a Week"), (15920, "Outward Bound Or, Young America Afloat: A Story of Travel and Adventure"),
+    (15985, "Deephaven and Selected Stories & Sketches"), (16050, "The Gold Hunters' Adventures; Or, Life in Australia"),
+    (16094, "For Woman's Love"), (16129, "In Luck at Last"),
+    (16205, "The Physiology of Marriage, Complete"), (16222, "Winter Evening Tales"),
+    (16257, "The Turtles of Tasman"), (16310, "Cinderella, and Other Stories"),
+    (16366, "The Workingman's Paradise: An Australian Labour Novel"), (16408, "The Grey Wig: Stories and Novelettes"),
+    (16476, "The Rover Boys on Land and Sea: The Crusoes of Seven Islands"), (16608, "Bruvver Jim's Baby"),
+    (16682, "Adrien Leroy"), (16861, "The Wedge of Gold"),
+    (16918, "Hills of the Shatemuc"), (17006, "Two Christmas Celebrations"),
+    (17084, "Guy Livingstone; or, 'Thorough'"), (17168, "The Queen of the Pirate Isle"),
+    (17200, "Angel Agnes The Heroine of the Yellow Fever Plague in Shreveport"), (17349, "Frank among the Rancheros"),
+    (17428, "Pembroke: A Novel"), (17496, "Elsie at Home"),
+    (17566, "The Shoulders of Atlas: A Novel"), (17618, "Jethou; or, Crusoe Life in the Channel Isles"),
+    (17669, "The Three Brides, Love in a Cottage, and Other Tales"), (17780, "Scenes of Clerical Life"),
+    (17854, "The Sport of the Gods"), (17891, "Evelina's Garden"),
+    (17964, "Olympian Nights"), (18057, "Flower of the Dusk"),
+    (18110, "The Bridal March; One Day"), (18181, "The Path of Duty, and Other Stories"),
+    (18310, "The Delight Makers"), (18399, "The Shipwreck A Story for the Young"),
+    (18459, "Hypnerotomachia: The Strife of Loue in a Dreame"), (18549, "The Von Toodleburgs; Or, The History of a Very Distinguished Family"),
+    (18604, "The Ice-Maiden: and Other Tales."), (18674, "A Chinese Wonder Book"),
+    (18701, "Choice Readings for the Home Circle"), (18756, "The Heart's Kingdom"),
+    (18810, "Alec Forbes of Howglen"), (18859, "Cross Purposes and The Shadows"),
+    (18896, "Faith Gartney's Girlhood"), (18990, "Billy Whiskers' Adventures"),
+    (19025, "A Sweet Little Maid"), (19122, "Love Instigated: The Story of a Carved Ivory Umbrella Handle"),
+    (19196, "Homeburg Memories"), (19303, "Raftmates: A Story of the Great River"),
+    (19401, "The Plunderer"), (19472, "Branded"),
+    (19593, "The Third Violet"), (19702, "The Rector of St. Mark's"),
+    (19754, "Debit and Credit Translated from the German of Gustav Freytag"), (19802, "Cobwebs and Cables"),
+    (19896, "Queer Stories for Boys and Girls"), (19981, "Doctor Luke of the Labrador"),
+    (20031, "A Final Reckoning: A Tale of Bush Life in Australia"), (20081, "A Houseful of Girls"),
+    (20180, "Mr. Kris Kringle: A Christmas Tale"), (20257, "A Political Romance"),
+    (20323, "That Stick"), (20399, "Kate Carnegie and Those Ministers"),
+    (20438, "Moriah's Mourning and Other Half-Hour Sketches"), (20524, "Culm Rock The Story of a Year: What it Brought and What it Taught"),
+    (20561, "Little Ferns For Fanny's Little Friends"), (20693, "The Jungle Baby"),
+    (20741, "The Adventures of a Dog, and a Good Dog Too"), (20789, "The Grammar School Boys Snowbound; or, Dick & Co. at Winter Sports"),
+    (20868, "Cat and Dog; Or, Memoirs of Puss and the Captain"), (20984, "Prudy Keeping House"),
+    (21042, "Roger Ingleton, Minor"), (21060, "The Congo Rovers: A Story of the Slave Squadron"),
+    (21071, "The Rover's Secret: A Tale of the Pirate Cays and Lagoons of Cuba"), (21109, "Big Game: A Story for Girls"),
+    (21127, "The Mystics: A Novel"), (21223, "The Carbonels"),
+    (21234, "The Gold that Glitters The Mistakes of Jenny Lavender"), (21270, "Five Hundred Dollars; or, Jacob Marlowe's Secret"),
+    (21311, "Gil the Gunner: The Youngest Officer in the East"), (21329, "The Nabob, Vol. 2 (of 2)"),
+    (21360, "Old Gold: The Cruise of the \"Jason\" Brig"), (21371, "Our Soldier Boy"),
+    (21388, "Exiled for the Faith: A Tale of the Huguenot Persecution"), (21431, "Mary Powell & Deborah's Diary"),
+    (21456, "The Cruise of the \"Dainty\"; Or, Rovings in the Pacific"), (21476, "Salt Water: The Sea Life and Adventures of Neil D'Arcy the Midshipman"),
+    (21490, "The two supercargoes"), (21543, "French Pathfinders in North America"),
+    (21580, "The Pirate"), (21640, "A Bid for Fortune; Or, Dr. Nikola's Vendetta"),
+    (21698, "Rivers of Ice"), (21712, "The Young Fur Traders"),
+    (21727, "Digging for Gold: Adventures in California"), (21745, "The Life of a Ship"),
+    (21756, "Philosopher Jack"), (21789, "A Discourse of Life and Death, by Mornay; and Antonius by Garnier"),
+    (21823, "The Butterfly's Ball and the Grasshopper's Feast"), (21868, "French and Oriental Love in a Harem"),
+    (21913, "The Talking Leaves: An Indian Story"), (21937, "Modern Icelandic Plays Eyvind of the Hills; The Hraun Farm"),
+    (21973, "Anecdotes of the Habits and Instinct of Animals"), (22004, "The Genius"),
+    (22083, "Myths and Legends of the Great Plains"), (22188, "The Comedies of Terence Literally Translated into English Prose, with Notes"),
+    (22232, "The Carved Cupboard"), (22272, "Young Mr. Barter's Repentance From \"Schwartz\" by David Christie Murray"),
+    (22291, "Odd"), (22334, "In Kings' Byways"),
+    (22406, "The Little People of the Snow"), (22496, "The Settlers in Canada"),
+    (22654, "The Doctor of Pimlico: Being the Disclosure of a Great Crime"), (22701, "The Blindman's World 1898"),
+    (22707, "Potts's Painless Cure 1898"), (22714, "Deserted 1898"),
+    (22757, "Debts of Honor"), (22839, "Jesse Cliffe"),
+    (22845, "The Beauty Of The Village"), (22972, "Rollo in Holland"),
+    (23005, "Eli First published in the \"Century Magazine\""), (23016, "P'laski's Tunament 1891"),
+    (23049, "Old Jack"), (23062, "The Broken Cup"),
+    (23074, "A Voyage round the World A book for boys"), (23120, "The King's Daughters"),
+    (23140, "The Death Shot: A Story Retold"), (23167, "The Man in the Reservoir"),
+    (23177, "The Inmate Of The Dungeon 1894"), (23188, "Michael Penguyne; Or, Fisher Life on the Cornish Coast"),
+    (23229, "For Love of the King: A Burmese Masque"), (23252, "The Indian On The Trail From \"Mackinac And Lake Stories\", 1899"),
+    (23266, "Janet's Love and Service"), (23275, "The Peasant and the Prince"),
+    (23327, "Lodusky"), (23356, "A Struggle For Life"),
+    (23362, "Mademoiselle Olympe Zabriski"), (23378, "Tales of the Sea, and of Our Jack Tars"),
+    (23447, "Uncle Sam's Boys in the Philippines; or, Following the Flag against the Moros"), (23497, "Through Forest and Stream: The Quest of the Quetzal"),
+    (23510, "The Sheriffs Bluff 1908"), (23521, "The Sleeping Beauty Picture Book"),
+    (23550, "Una of the hill country 1911"), (23557, "The Crucial Moment 1911"),
+    (23619, "The Royal Picture Alphabet"), (23633, "His \"day in court\" 1895"),
+    (23678, "Tales of Fantasy and Fact"), (23699, "Abijah's Bubble"),
+    (23744, "Ahead of the Army"), (23789, "Cruel as the grave"),
+    (23807, "The Uncle of an Angel 1891"), (23832, "Summerfield or, Life on a Farm"),
+    (23987, "The Torch Bearer: A Camp Fire Girls' Story"), (24024, "Ups and Downs in the Life of a Distressed Gentleman"),
+    (24097, "The Story of Red Feather: A Tale of the American Frontier"), (24182, "Rollo in London"),
+    (24353, "Wired Love: A Romance of Dots and Dashes"), (24421, "The Story of Gunnlaug the Worm-Tongue and Raven the Skald 1875"),
+    (24520, "Harbor Tales Down North With an Appreciation by Wilfred T. Grenfell, M.D."), (24584, "Man Overboard!"),
+    (24632, "The Fifth Form at Saint Dominic's: A School Story"), (24716, "The heart of Happy Hollow"),
+    (24761, "The Rivals: A Comedy"), (24807, "A Memory of the Southern Seas 1904"),
+    (24837, "The Trader's Wife 1901"), (24909, "The Golden Magnet"),
+    (24999, "The Strange Adventure of James Shervinton 1902"), (25053, "The Temptation of St. Antony; Or, A Revelation of the Soul"),
+    (25107, "Sarréo 1901"), (25163, "At Good Old Siwash"),
+    (25206, "Rollo's Philosophy. [Air]"), (25356, "Aunt Madge's Story"),
+    (25432, "The Baby's Bouquet: A Fresh Bunch of Rhymes and Tunes"), (25466, "Little Bobtail; or, The Wreck of the Penobscot."),
+    (25487, "Peck's Bad Boy and His Pa 1883"), (25510, "Betty Vivian: A Story of Haddo Court School"),
+    (25555, "Fairy Tales of the Slav Peasants and Herdsmen"), (25596, "The Keepers of the Trail: A Story of the Great Woods"),
+    (25719, "The Privateer's-Man, One hundred Years Ago"), (25768, "Tartarin on the Alps"),
+    (25836, "Young Hilda at the Wars"), (25870, "A World of Girls: The Story of a School"),
+    (25948, "Fifty-Two Stories For Girls"), (25993, "With Cochrane the Dauntless"),
+    (26024, "Marge Askinforit"), (26135, "Love at Paddington"),
+    (26182, "The Rover Boys on the Plains; Or, The Mystery of Red Rock Ranch"), (26218, "The Young Oarsmen of Lakeview"),
+    (26281, "Happy-Thought Hall"), (26389, "Dorothy on a Ranch"),
+    (26451, "A Stable for Nightmares; or, Weird Tales"), (26539, "The Rover Boys at Big Horn Ranch; Or, The Cowboys' Double Round-Up"),
+    (26657, "The Motor Pirate"), (26755, "Cornwall's Wonderland"),
+    (26885, "The Looking-Glass for the Mind; or, Intellectual Mirror"), (26987, "The Brown Mouse"),
+    (27086, "The Dodge Club; Or, Italy in MDCCCLIX"), (27202, "Wagner, the Wehr-Wolf"),
+    (27321, "Fairy Book"), (27400, "The Martian: A Novel"),
+    (27550, "The Mother"), (27678, "Nine Little Goslings"),
+    (27712, "Sir Harry Hotspur of Humblethwaite"), (27786, "The Rough Road"),
+    (27906, "The Voyage of the Aurora"), (27935, "Under Fire: A Tale of New England Village Life"),
+    (27983, "The Orphans of Glen Elder"), (28033, "The Wild Huntress: Love in the Wilderness"),
+    (28149, "Her Ladyship's Elephant"), (28237, "A Vanished Hand"),
+    (28331, "The Young Ranchers; Or, Fighting the Sioux"), (28435, "The Cryptogram: A Novel"),
+    (28493, "Baby Nightcaps"), (28565, "Good Luck"),
+    (28637, "The Marriage of Elinor"), (28671, "The Adventures of a Bear, and a Great Bear Too"),
+    (28716, "Little Mittens for The Little Darlings Being the Second Book of the Series"), (28776, "Stuyvesant: A Franconia Story"),
+    (28856, "Donald and Dorothy"), (28966, "A Dear Little Girl at School"),
+    (29042, "A Tangled Tale"), (29130, "Billy Topsail & Company: A Story for Boys"),
+    (29297, "Among the Brigands"), (29413, "The Voyages and Adventures of Captain Hatteras"),
+    (29616, "Two Arrows: A Story of Red and White"), (29743, "The Missionary"),
+    (29824, "Diana"), (29868, "Love and Lucy"),
     (1342, "Pride and Prejudice"), (84, "Frankenstein"),
     (11, "Alice's Adventures in Wonderland"), (1661, "Sherlock Holmes"),
     (1400, "Great Expectations"), (2701, "Moby Dick"),
@@ -75,10 +368,11 @@ BOOKS = [  # Project Gutenberg, public domain; dialogue-heavy plays
     (174, "The Picture of Dorian Gray"), (35, "The Time Machine"),
     (36, "The War of the Worlds"), (74, "Tom Sawyer"),
     (514, "Little Women"), (120, "Treasure Island"),
-    (12, "Through the Looking-Glass"),
-    (844, "The Importance of Being Earnest (play)"),
+    (12, "Through the Looking-Glass"), (844, "The Importance of Being Earnest (play)"),
     (3825, "Pygmalion (play)"), (1513, "Romeo and Juliet (play)"),
 ]
+ORIGINAL_BOOKS = 24
+BOOKS_READ = {gid for gid, _ in BOOKS[-ORIGINAL_BOOKS:]}
 # Licence-clean continuous feeds only. Excluded on purpose: arXiv
 # (per-paper licences vary), Hacker News / commercial news (copyrighted),
 # CC-NC dialogue datasets. Attribution for CC sources is in render/README.
@@ -293,6 +587,7 @@ def load_state_from_github():
             if st.get("brains"):
                 for b,bs in zip(BRAINS,st["brains"]): b.load(bs)
             else: BRAIN.load(st)
+            BOOKS_READ.update(int(x) for x in st.get("books_read", []))
             with FEED["lock"]:
                 FEED["seen"] = set(st.get("feed_seen", [])[-4000:])
                 FEED["items_learned"] = int(st.get("feed_items_learned", 0))
@@ -319,7 +614,8 @@ def commit_state():
     with TEACHER["lock"]:
         teacher = {k: TEACHER[k] for k in
                    ("dolly_offset", "oasst_offset", "items_learned", "chars_learned")}
-    st={"reservoirs":len(BRAINS),"steps":total_steps(),"brains":[b.state() for b in BRAINS],
+    st={"reservoirs":len(BRAINS),"steps":total_steps(),"books_read":sorted(BOOKS_READ),
+        "brains":[b.state() for b in BRAINS],
         "feed_seen":seen,"feed_items_learned":items,"teacher":teacher}
     payload = {"message": "render: phase AI learned, state committed [skip ci]",
                "content": base64.b64encode(json.dumps(st).encode()).decode(),
@@ -359,7 +655,13 @@ def fetch_text(url, timeout=60):
         return r.read().decode("utf-8", "ignore")
 
 def fetch_book(gid):
-    text = fetch_text(f"https://www.gutenberg.org/files/{gid}/{gid}-0.txt")
+    text = None; last = None
+    for url in (f"https://www.gutenberg.org/files/{gid}/{gid}-0.txt",
+                f"https://www.gutenberg.org/cache/epub/{gid}/pg{gid}.txt",
+                f"https://www.gutenberg.org/files/{gid}/{gid}-8.txt"):
+        try: text = fetch_text(url); break
+        except Exception as e: last = e
+    if text is None: raise last
     # Strip the Gutenberg header/footer: licence boilerplate is not diet.
     m = re.search(r"\*\*\* START OF.*?\*\*\*", text, re.S)
     if m: text = text[m.end():]
@@ -713,16 +1015,31 @@ def teacher_learner():
         time.sleep(every)
 
 def learner_one(brain, start_book):
+    # No-repeat shard: 2 Render services x len(BRAINS) brains partition
+    # the 600-book catalogue; a brain repeats only after its shard is
+    # exhausted. BOOKS_READ persists via the GitHub state commit.
     chunk = min(250, int(os.environ.get("LEARN_CHUNK", "250")))
-    bi = start_book + INSTANCE_SHIFT
+    slot = 1 if "v4h3" in os.environ.get("RENDER_EXTERNAL_HOSTNAME", "") else 0
+    shards = 2 * len(BRAINS); shard = slot * len(BRAINS) + start_book
+    per = (len(BOOKS) + shards - 1) // shards
+    start, end = shard * per, min(len(BOOKS), (shard + 1) * per)
+    cursor = start + (brain.steps // 400000) % max(1, end - start)
     while True:
-        gid, title = BOOKS[bi % len(BOOKS)]; bi += len(BRAINS)
+        idx = None
+        for k in range(end - start):
+            cand = start + (cursor - start + k) % (end - start)
+            if BOOKS[cand][0] not in BOOKS_READ: idx = cand; break
+        if idx is None:
+            for j in range(start, end): BOOKS_READ.discard(BOOKS[j][0])
+            idx = start
+        cursor = idx + 1 if idx + 1 < end else start
+        gid, title = BOOKS[idx]; BOOKS_READ.add(gid)
         try: text = fetch_book(gid)
         except Exception as e:
-            print("fetch failed", title, e, flush=True); time.sleep(60); continue
+            print("fetch failed", title, e, flush=True); time.sleep(10); continue
         brain.book = title; brain.source = f"book:{title}"
         ids = [sym_id(c) for c in text]
-        pos = brain.offset % max(1, len(ids) - chunk - 2) if brain.offset else 0
+        pos = 0
         while pos + chunk < len(ids):
             with brain.lock:
                 for k in range(pos, pos + chunk):
@@ -781,10 +1098,10 @@ class H(BaseHTTPRequestHandler):
         u = urlparse(self.path); q = parse_qs(u.query)
         if u.path == "/health":
             fs = feed_summary(); ts = teacher_summary()
-            self.send_json({"ok": True, "steps": total_steps(), "reservoirs": len(BRAINS), "quantum": "qpair+qborn", "dim": DIM, "books": [b.book for b in BRAINS], "book_count": len(BOOKS), "sources": [b.source for b in BRAINS], "feed_items_learned": fs["items_learned"], "feed_polls": fs["polls"], "feeds": fs["feeds"], "teacher_items_learned": ts["items_learned"], "teacher_chars_learned": ts["chars_learned"], "teacher_live_configured": ts["live_configured"], "teacher": ts["sources"]})
+            self.send_json({"ok": True, "steps": total_steps(), "reservoirs": len(BRAINS), "quantum": "qpair+qborn", "dim": DIM, "books": [b.book for b in BRAINS], "book_count": len(BOOKS), "books_read": len(BOOKS_READ), "sources": [b.source for b in BRAINS], "feed_items_learned": fs["items_learned"], "feed_polls": fs["polls"], "feeds": fs["feeds"], "teacher_items_learned": ts["items_learned"], "teacher_chars_learned": ts["chars_learned"], "teacher_live_configured": ts["live_configured"], "teacher": ts["sources"]})
         elif u.path == "/state":
             st={"reservoirs":len(BRAINS),"steps":total_steps(),"feed":feed_summary(),"teacher":teacher_summary(),
-            "book_count":len(BOOKS),"feed_licences":{**{f[0]:f[2] for f in FEEDS}, **dict(EXTRA_SOURCES)},
+            "book_count":len(BOOKS),"books_read":len(BOOKS_READ),"feed_licences":{**{f[0]:f[2] for f in FEEDS}, **dict(EXTRA_SOURCES)},
             "brains":[{k:v for k,v in b.state().items() if k!="W"} for b in BRAINS]}
             self.send_json(st)
         elif u.path in ("/predict", "/generate"):
