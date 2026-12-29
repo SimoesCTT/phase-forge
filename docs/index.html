@@ -96,7 +96,7 @@ a{color:var(--cyan)}code{background:#0d1220;padding:2px 6px;border-radius:6px}
 <div><button id="bridge-gen">Generate 160 characters</button> <label class="small" style="margin-left:10px"><input type="checkbox" id="bridge-antiloop" checked> anti-loop decoding</label> <label class="small" style="margin-left:10px">seed <input id="bridge-seed" size="6" placeholder="random" style="width:70px"></label></div>
 <p class="small" id="bridge-out" style="white-space:pre-wrap"></p>
 <p class="small" id="merge-status">Continuous merge: syncing live Render brains…</p>
-<p class="small">Continuous Render→webpage merge (2026-12-30): this page fetches both Render learners' live weights (<code>/weights</code>, int8) every 60 seconds and runs those exact 8 brains locally in your browser, blending their scores with the embedded 640-oscillator ridge brain on every character (z-scored blend, Render weight 0.30 — measured on held-out books 2026-12-30: embedded alone 45.94% top-1, Render brains alone 37.63%, merged 46.29%; dialogue 43.01% → 43.18%). Webpage generation therefore reflects current Render learning within a minute, all day long. If Render is unreachable the page falls back to the embedded brain alone. The daily 17:22 SGT diet retrain still refreshes the embedded brain itself. Generation uses anti-loop decoding by default (2026-12-30): temperature 0.7 sampling over the top-8 blended scores with repetition penalties on recently used words and character trigrams, instead of near-greedy top-5 sampling that locked into attractor loops (“content in the content… said the said…”). Measured on live weights over 4 prompts × 10 seeds: unique-word ratio 0.22 → 0.67, repeated words 78% → 33%, longest repeated word n-gram 6.8 → 1.7. Decoding affects generation only; held-out next-character accuracy is unchanged, and the top-5 display still shows raw blended scores. Untick anti-loop for the old near-greedy decoding; enter a seed for reproducible generation.</p>
+<p class="small">Continuous Render→webpage merge (2026-12-30): this page fetches both Render learners' live weights (<code>/weights</code>, int8) every 60 seconds and runs those exact 8 brains locally in your browser, blending their scores with the embedded 640-oscillator ridge brain on every character (z-scored blend, Render weight 0.30 — measured on held-out books 2026-12-30: embedded alone 45.94% top-1, Render brains alone 37.63%, merged 46.29%; dialogue 43.01% → 43.18%). Webpage generation therefore reflects current Render learning within a minute, all day long. If Render is unreachable the page falls back to the embedded brain alone. The daily 17:22 SGT diet retrain still refreshes the embedded brain itself. Generation uses anti-loop decoding by default (2026-12-30): temperature 0.7 sampling over the top-8 blended scores with repetition penalties on recently used words and character trigrams, instead of near-greedy top-5 sampling that locked into attractor loops (“content in the content… said the said…”). Penalties strengthened later the same day (content words ×6.0 over the last 300 chars, character trigrams ×2.0 over the last 160, repeated-word prefixes penalised from 2 letters, consecutive spaces penalised) after loops still recurred. Measured on live weights over 4 prompts × 10 seeds: unique-word ratio 0.22 → 0.67 → 0.83, repeated words 78% → 33% → 17%, longest repeated word n-gram 6.8 → 1.7 → 0.2, space runs eliminated; stronger trigram penalties (×2.5–3) cut repetition further but mangled words, so ×2.0 is the shipped balance. Decoding affects generation only; held-out next-character accuracy is unchanged, and the top-5 display still shows raw blended scores. Untick anti-loop for the old near-greedy decoding; enter a seed for reproducible generation.</p>
 </section>
 
 <section class="card" style="margin-top:16px"><h2>How it learns</h2>
@@ -469,12 +469,19 @@ const BRIDGE = {"alphabet": " abcdefghijklmnopqrstuvwxyz0123456789.,;:!?'-()/\n\
   // Near-greedy sampling (top-5, T=0.15) locked generation into attractor
   // loops ("content in the content... said the said..."). Default now:
   // temperature 0.7 over top-8 blended scores, minus repetition penalties
-  // (recent content words x2.0, recent character trigrams x1.0, z-score
-  // units). Tuned on live weights, 4 prompts x 10 seeds: unique-word
-  // ratio 0.22 -> 0.67, repeated words 78% -> 33%, longest repeated word
-  // n-gram 6.8 -> 1.7, vowel-less words stay ~1%. Decoding only: held-out
+  // (z-score units). First version: content words x2.0/120 chars, trigrams
+  // x1.0/100. Loops still recurred ("content"/"prover", space runs), so
+  // penalties were strengthened the same day after a sweep on live weights
+  // (4 prompts x 10 seeds): content words x6.0 over 300 chars with
+  // repeated-word prefixes penalised from 2 letters, trigrams x2.0 over
+  // 160 chars, space-after-space x6.0. Unique-word ratio 0.67 -> 0.83,
+  // repeated words 33% -> 17%, longest repeated word n-gram 1.7 -> 0.2,
+  // space runs 0.4 -> 0.0 per sample, vowel-less words ~2.7%. Stronger
+  // trigram penalties (x2.5-3) cut repetition to 11-14% but mangled
+  // words, so x2.0 is the shipped balance. Decoding only: held-out
   // next-character accuracy and the raw top-5 display are unchanged.
-  const DECODE = { temp: 0.7, topk: 8, wordP: 2.0, gramP: 1.0 };
+  const DECODE = { temp: 0.7, topk: 8, wordP: 6.0, gramP: 2.0,
+    wordWin: 300, gramWin: 160, spaceP: 6.0, prefixMin: 2 };
   const STOP = new Set(('the and of to a in is was he she it i that had her his ' +
     'with as for on be at by not but they from or an were we my me you').split(' '));
   function mulberry32(seed){ let a = seed >>> 0;
@@ -484,17 +491,18 @@ const BRIDGE = {"alphabet": " abcdefghijklmnopqrstuvwxyz0123456789.,;:!?'-()/\n\
       return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
   function repPenalties(text){
     const pen = new Float64Array(NA);
-    const recent = text.slice(-120).toLowerCase();
+    const recent = text.slice(-DECODE.wordWin).toLowerCase();
     const counts = {};
     for (const w of (recent.match(/[a-z']+/g) || []))
       counts[w] = (counts[w] || 0) + 1;
     const partial = (text.toLowerCase().match(/([a-z']*)$/) || ['', ''])[1];
-    const tail = text.slice(-100).toLowerCase();
+    const tail = text.slice(-DECODE.gramWin).toLowerCase();
     for (let i = 0; i < NA; i++){
       const c = A[i];
+      if (c === ' ' && text.endsWith(' ')) pen[i] += DECODE.spaceP;
       if (/[a-z']/.test(c)){
         const prosp = partial + c;
-        if (prosp.length >= 3){
+        if (prosp.length >= DECODE.prefixMin){
           for (const w in counts){
             if (w.length >= 4 && !STOP.has(w) && w.startsWith(prosp)){
               pen[i] += DECODE.wordP * counts[w]; break;

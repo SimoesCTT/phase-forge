@@ -257,12 +257,20 @@ sampled near-greedily (top-5, temperature 0.15 over blended scores),
 which locked it into attractor loops ("content in the content…
 said the said…"). Default generation now uses temperature 0.7
 sampling over the top-8 blended scores with repetition penalties in
-z-score units: recently used content words (≥4 letters, stopwords
-exempt, last 120 chars) ×2.0 and recent character trigrams (last
-100 chars) ×1.0. Tuned on live weights (4 prompts × 10 seeds,
-160 chars): unique-word ratio 0.22 → **0.67**, repeated words
-78% → **33%**, longest repeated word n-gram 6.8 → **1.7**,
-vowel-less words ~1% (no letter-gibberish collapse). A page toggle
+z-score units. First version: recently used content words (≥4 letters,
+stopwords exempt, last 120 chars) ×2.0 and recent character trigrams
+(last 100 chars) ×1.0 — unique-word ratio 0.22 → 0.67, repeated words
+78% → 33%, longest repeated word n-gram 6.8 → 1.7. Loops still
+recurred ("content"/"prover", space runs), so the penalties were
+strengthened the same day after a sweep on live weights (4 prompts ×
+10 seeds, 160 chars): content words ×6.0 over the last 300 chars with
+repeated-word prefixes penalised from 2 letters, character trigrams
+×2.0 over the last 160 chars, space-after-space ×6.0. Result:
+unique-word ratio **0.83**, repeated words **17%**, longest repeated
+word n-gram **0.2**, space runs eliminated, vowel-less words ~2.7%
+(no letter-gibberish collapse). Stronger trigram penalties (×2.5–3)
+cut repetition to 11–14% but mangled words, so ×2.0 is the shipped
+balance; repetition is reduced, not eliminated. A page toggle
 restores the old decoding and an optional seed makes generation
 reproducible. Decoding affects generation only — held-out
 next-character accuracy is unchanged and the top-5 display still
