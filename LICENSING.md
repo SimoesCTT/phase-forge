@@ -22,3 +22,9 @@ Any store listing found elsewhere is unauthorised and grants no rights.
 - **Commercial licences:** quote-first, scoped to field of use,
   deployments, term and support. Contact amexsimoes@gmail.com, subject
   "Phase Forge commercial licence".
+
+**Copyright © 2026 Americo Simoes (OLYSSIPO / SimoesCTT). All rights
+reserved.** See `COPYRIGHT.md` for the full notice, reservation of
+rights and dated record. No rights are granted by access or download;
+commercial/training/distribution use is quote-first by written
+agreement only.
