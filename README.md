@@ -8,6 +8,9 @@ public measuring instrument.
 - **Live webpage / typing demo:** https://simoesctt.github.io/phase-forge/
 - **Alive and learning on Render:** https://phase-forge.onrender.com
   (`/health`, `/state`, `/predict?text=…`, `/generate?text=…`)
+- **The full stack, documented:** [`STACK.md`](STACK.md) — architecture,
+  symbol bridge, quantum features, Render learners, diet, daily merge,
+  Kaggle sweep, benchmarks, honest limits.
 - **Commercial licensing:** amexsimoes@gmail.com,
   subject "Phase Forge commercial licence" — see `LICENSING.md`.
 
