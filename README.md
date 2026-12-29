@@ -1,5 +1,7 @@
 # Phase Forge — AI without a warehouse of GPUs
 
+**Copyright © 2026 Americo Simoes (OLYSSIPO / SimoesCTT). All rights reserved.** Source-available, not open source — see [`LICENSE`](LICENSE), [`LICENSING.md`](LICENSING.md) and [`COPYRIGHT.md`](COPYRIGHT.md).
+
 **Phase Forge is Americo Simoes' flagship phase-AI project.** It is no
 longer a store product: it has been pulled from Payhip, itch.io and every
 other download store. This repository is its home, its memory and its
@@ -126,4 +128,4 @@ prior written permission. Weights, codebooks and learned state are
 covered, not just code. Phase Forge is not sold through any store; no
 store listing or download grants rights beyond the licence.
 
-© Americo Simoes / OLYSSIPO.
+© 2026 Americo Simoes (OLYSSIPO / SimoesCTT). All rights reserved. See `COPYRIGHT.md`.
