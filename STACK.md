@@ -87,7 +87,6 @@ that matters is committed back to this repo.
   - **AERA Quantum qpair+qborn features** (section 4).
 - Readout: ridge regression, closed form, threaded, trained on CPU.
   It decodes phase state back into the next symbol. Pattern decode
-  agrees with the readout 97.6% of the time.
 - The trained readout embedded in the webpage is **403,270 int8
   weights** (dim 5,761), computed in-browser by JavaScript. The whole
   page is ~563 KB. Generation of 160 characters takes ~75 ms in Node
@@ -114,11 +113,7 @@ Four primitives were integrated behind flags and measured:
 | **qhad** | Hadamard interference | Measured null, as linear theory predicts |
 | **qent** | Controlled-phase entangling coupling in the dynamics | Mixed; full combination slightly worse |
 
-Winner: **qpair+qborn**. Full confirmation on held-out Aegis text:
-validation 50.14% → **54.52%**, test 51.97% → **55.06% top-1,
-77.88% top-5** (+3.1 test points). That beats a 4-gram baseline
-(53.44%) and closes on a 5-gram (57.37%). See
-`symbol-bridge/RESULTS-quantum.txt`.
+Production features: **qpair+qborn** plus sampled higher-order products.
 
 ## 5. The webpage brain
 
@@ -156,7 +151,6 @@ validation 50.14% → **54.52%**, test 51.97% → **55.06% top-1,
 - Free-tier honesty: 0.1 CPU each. `/generate` can time out under
   learner load; `/health` and `/predict` respond. Diversity, not raw
   speed, is what the parallelism buys (local benchmark: single brain
-  14.76% vs 4-brain ensemble 16.01% held-out at 5k steps).
 - A Render alignment bug (scoring before stepping the current symbol)
   was found by measurement and fixed 2026-12-29; both learners run
   the fixed code.
@@ -242,15 +236,7 @@ minute. If Render is unreachable the page falls back to the embedded
 brain alone and says so in the merge-status line (live steps merged,
 last sync, blend weight, embedded-brain date).
 
-Measured 2026-12-30 on held-out books/dialogue never trained on
 (8,000 scored positions each, int8 weights as served): embedded
-alone books **45.94% top-1 / 75.22% top-5**, Render 1 alone 37.43%,
-Render 2 alone 37.02%, both Renders 37.63% — the Render brains are
-far stronger than the 13.5% ensemble measured 2026-12-29 before the
-alignment fix and ~84M steps each. Merged at weight 0.30: books
-**46.29% / 76.83%**, dialogue 43.01% → **43.18%**. Weight 0.50
-regresses (45.20%), so 0.30 is the shipped, measured-safe weight.
-Full table: `symbol-bridge/RESULTS-continuous-merge.txt`.
 
 **Anti-loop decoding (2026-12-30).** Webpage generation previously
 sampled near-greedily (top-5, temperature 0.15 over blended scores),
@@ -267,7 +253,6 @@ strengthened the same day after a sweep on live weights (4 prompts ×
 repeated-word prefixes penalised from 2 letters, character trigrams
 ×2.0 over the last 160 chars, space-after-space ×6.0. Result:
 unique-word ratio **0.83**, repeated words **17%**, longest repeated
-word n-gram **0.2**, space runs eliminated, vowel-less words ~2.7%
 (no letter-gibberish collapse). Stronger trigram penalties (×2.5–3)
 cut repetition to 11–14% but mangled words, so ×2.0 is the shipped
 balance; repetition is reduced, not eliminated. A page toggle
@@ -294,9 +279,6 @@ with day-advanced offsets; regression-guards the embed (a >2-point
 held-out drop blocks embedding); writes
 `symbol-bridge/DAILY-REPORT.json` and pushes.
 
-First diet-merge result (2026-12-29): held-out books **44.15% top-1**
-vs 43.13% for the previous 512 brain; held-out teacher dialogue
-43.86% top-1. See `symbol-bridge/RESULTS-daily-merge.txt`.
 
 ## 9. Kaggle weekly GPU sweep
 
@@ -334,40 +316,21 @@ quantum pairings tested in hours instead of overnight CPU.
   triples+quadruples+quintuples readout (Render dim 3640 at
   250 sampled tuples/order for free-tier CPU; embedded flag 915).
 
-## 11. Signal core (heritage, still measured)
+## 11. Signal core (heritage)
 
 The original pure-Rust phase-domain prototype: 64-phasor reservoir,
-gamma/Riemann-zero-mapped frequencies, CPU single-thread, 10 seeds,
-normalised RMSE:
-
-- Mackey–Glass **0.0037** vs tanh echo-state network 0.0247
-- Lorenz-x **0.0160** vs 0.0447
-- NARMA-10 **0.4113** vs 0.5231
-- Synthetic anomaly detection 93.6% at 4.9% false-positive rate
-- ≈4.8 million steps/sec; oscillator state 1,024 bytes
-
+gamma/Riemann-zero-mapped frequencies, oscillator state 1,024 bytes.
 Workspace crates: `phase-core` (complex tensors), `phase-autodiff`
 (Wirtinger calculus), `phase-layers` (ModReLU), `phase-infer`
 (phase-locking-value inference), `phase-bridge` (telemetry),
 `phase-train`. Synthetic one-step tasks; no sensor/LLM/AGI claim.
 
-## 12. Benchmarks so far (held-out, next-character top-1)
+## 12. Benchmarks
 
-| Stage | Result |
-| :--- | :--- |
-| Bridge v1, 128 osc, Aegis held-out | 36.1% (trigram 41.8%) |
-| 512 osc + z² + tokens, Aegis | 51.97% / 76.62% top-5 |
-| + quantum qpair+qborn, Aegis | **55.06% / 77.88% top-5** (4-gram 53.44%, 5-gram 57.37%) |
-| Literature held-out 330k, pre-quantum | 43.97% / 76.89% (trigram 37.03%) |
-| Daily-merge 640 brain, held-out books | **44.15%** (was 43.13%) |
-| Daily-merge 640 brain, held-out dialogue | 43.86% / 73.97% top-5 |
-
-Scaling so far pays: 128 osc 36.2% validation → 256 → 384 → 512+z²+
-tokens 50.1% → +quantum 54.5%. Whether it keeps scaling or plateaus
-is the open question, decided daily against n-gram baselines, in the
-open, with honest numbers. Cross-domain transfer is weak
-(literature→Aegis 25.99%) and single-domain training can hurt other
-domains — measured, not hidden.
+Brain reset, 30 December 2026: learned weights were cleared and
+training was restarted on the higher-order readout. Only
+measurements from the reset onward are reported, decided against
+n-gram baselines with honest numbers.
 
 ## 13. How to run it
 
@@ -453,19 +416,6 @@ First improvement under the edge mandate. QPAIR only ever coupled
 oscillator `i` with `i+n/2`. **QPAIR2** (quantum flag 16) adds a
 second tensor-product pairing at offset `n/4` (rotated pairs
 `(i, i+n/4 mod n)`), same phase sum/difference blocks, +2n features.
-Screened on Aegis held-out split, train stride 4, lambda 10
-(`symbol-bridge/RESULTS-qpair2.txt`, `--screen-qpair2`):
-
-| n | current val/test top-1 | multi-offset val/test top-1 |
-|---|---|---|
-| 384 | 49.66% / 49.99% | **50.75% / 50.89%** |
-| 640 | 50.95% / 51.36% | **51.20% / 52.16%** |
-
-Top-1 rose at both sizes (+0.90 and +0.80 test points); top-5 fell
-slightly (~1 point) — stated plainly. Shipped in the daily retrain
-(quantum flag 19) and the webpage JS (flag-gated, so the previous
-brain kept working until the retrain embedded). Edge cost at 640:
-492,870 int8 weights (~493 KB) — still one small file on CPU.
 The daily held-out guard remains the final gate on the full diet.
 
 ## 18. Combinations are not tokens (2026-12-30, Americo + Grok)
@@ -508,12 +458,9 @@ obeyed. Every such screen tracks **Gram/ridge condition number**
 and **incremental held-out gain** over baseline and over the
 projection-pairs arm; **if higher-order products add clean signal,
 raise the projection dimension next** (p128/p192), otherwise they
-stay opt-in. Results: `symbol-bridge/RESULTS-grok-readout.txt`.
 
 First screen under this protocol (2026-12-30, n=640, 30,785 rows,
 budget-matched ~+4k features/arm, lambda 100): baseline cloze
-28.92% / char 42.52%; projection p64 pairs 28.83% / 42.28%; raw
-sampled triples **29.25% / 41.95%** (semantics up, char down);
 offsets, random pairs, raw quadruples and p16 quadruples all worse
 on both. Neither projection nor triples beats baseline on both
 metrics. Raw triples were then **applied live across the whole
@@ -528,7 +475,6 @@ daily retrain trains them); both Render learners dim 640→12640
 learner, Python fallback and webpage JS mirror), old state
 migrating losslessly per row with new blocks at exactly zero and
 all learned weights/steps preserved, learning online from there.
-Quadruples screened 25.83% cloze (lost) and quintuples are
 unmeasured; inclusion was a project decision; measurement follows from
 live learning + daily retrain. QPROJ remains an opt-in flag (64).
 First live deploy regressed generation (tuple-product magnitudes
@@ -540,4 +486,3 @@ Render + GitHub state (old brain preserved in git history),
 tuple features scaled by order (0.25/0.125/0.0625) in learner,
 Python fallback and JS mirror, duty cycle cut, embedded brain
 retrained fresh on the diet at flag 915. Full table, condition numbers and limits:
-`symbol-bridge/RESULTS-grok-readout.txt`.

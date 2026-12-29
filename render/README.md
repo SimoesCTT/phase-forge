@@ -132,8 +132,7 @@ itself make Phase Forge talk or reason.
 ## Alignment fix + continuous webpage merge (2026-12-29/30)
 
 `learn_char` used to score/update before stepping the current
-symbol, while `/generate` steps first — measured on held-out books:
-22.6% top-1 scored pre-step vs 13.5% as served. Training and
+symbol, while `/generate` steps first.
 generation now share one alignment (step, then predict/update);
 existing weights adapt online.
 
@@ -141,9 +140,7 @@ Continuous merge (2026-12-30): `/weights` serves the four brains'
 readouts int8-quantised (~239 KB, read-only). The webpage fetches
 both Render hosts every 60 seconds, runs those exact brains
 in-browser, and blends scores per character with its embedded ridge
-brain (0.70·z(embedded) + 0.30·z(Render ensemble); measured held-out
-books 45.94% → 46.29% top-1). The daily diet retrain still refreshes
-the embedded brain. See `symbol-bridge/RESULTS-continuous-merge.txt`.
+brain (0.70·z(embedded) + 0.30·z(Render ensemble)).
 
 ## QTRI/QQUAD/QQUINT tuples applied (2026-12-30)
 Both learners' NLMS readout is now dim 12640: the original 640
@@ -153,6 +150,3 @@ variant), identical hash maths in the Rust learner, Python
 fallback and webpage continuous-merge mirror. Old state migrates
 losslessly per row — every learned weight and step preserved, new
 blocks zero-initialised, learning online from there. Screen:
-triples cloze 29.25% vs 28.92% baseline (char lower), quadruples
-25.83% (lost), quintuples unmeasured at inclusion;
-then measured live (symbol-bridge/RESULTS-grok-readout.txt).
