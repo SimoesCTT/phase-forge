@@ -45,7 +45,6 @@ RENDERS = ["https://phase-forge.onrender.com",
            "https://phase-forge-v4h3.onrender.com"]
 # Held-out books: excluded from the 600-book catalogue and literature corpus.
 HELDOUT_BOOKS = [(121, "northanger"), (98, "tale"), (730, "oliver")]
-BASELINE_HELDOUT_TOP1 = 0.4313  # 512-osc webpage brain, measured above
 
 
 def load_render_app():
@@ -140,6 +139,8 @@ def main():
     ap.add_argument("--force", action="store_true",
                     help="embed even if held-out regresses")
     ap.add_argument("--no-embed", action="store_true")
+    ap.add_argument("--skip-semantics", action="store_true",
+                    help="skip auxiliary semantic cloze measurement")
     ap.add_argument("--fetch-only", action="store_true",
                     help="fetch diet + write manifests, do not train")
     args = ap.parse_args()
@@ -298,14 +299,24 @@ def main():
     book_scores = [v[0] for k, v in held.items() if "dialogue" not in k]
     avg = sum(book_scores) / len(book_scores) if book_scores else 0.0
     report["heldout_books_top1_avg"] = round(avg, 4)
-    report["baseline_heldout_top1"] = BASELINE_HELDOUT_TOP1
+    # Fresh-system guard (2026-12-30): no historic baseline. The first
+    # measured held-out score becomes the baseline and embeds; later
+    # retrains embed only if they beat the recorded baseline, which
+    # then advances to the new score.
+    prior = {}
+    try:
+        prior = json.load(open(os.path.join(HERE, "DAILY-REPORT.json")))
+    except Exception:
+        prior = {}
+    baseline = prior.get("baseline_heldout_top1")
+    report["baseline_heldout_top1"] = baseline
 
     # 8. Embed into the webpage unless it regressed.
     embedded = False
     if not args.no_embed:
-        if avg + 0.02 < BASELINE_HELDOUT_TOP1 and not args.force:
-            print(f"REGRESSION GUARD: held-out {avg:.4f} vs baseline "
-                  f"{BASELINE_HELDOUT_TOP1:.4f}; not embedding "
+        if baseline is not None and avg <= baseline and not args.force:
+            print(f"REGRESSION GUARD: held-out {avg:.4f} does not beat "
+                  f"baseline {baseline:.4f}; not embedding "
                   f"(use --force to override)")
         else:
             page = os.path.join(ROOT, "docs", "index.html")
@@ -321,7 +332,31 @@ def main():
             write(page, new_html)
             embedded = True
             report["page_bytes"] = len(new_html.encode())
+            # First score becomes baseline; a beating score advances it.
+            report["baseline_heldout_top1"] = round(avg, 4)
     report["embedded"] = embedded
+    # Auxiliary semantics measurement (2026-12-30): multi-horizon
+    # readout with wordweight x10, semantic cloze on held-out books.
+    # Measurement only — production readout changes only if a variant
+    # wins both cloze and char held-out. Kaggle daily runs the same
+    # horizon/wordweight auxiliary on GPU.
+    if not args.skip_semantics:
+        try:
+            sem = subprocess.run(
+                [binary, "--semantics", "--horizon", "--books=all",
+                 "--wordweight=10", "--n=384", "--stride=75",
+                 f"--quantum={args.quantum}"],
+                cwd=HERE, capture_output=True, text=True, timeout=3600)
+            lines = [ln for ln in sem.stdout.splitlines()
+                     if ln.startswith("SEMANTICS")]
+            report["semantics_cloze"] = {
+                "horizon": 8, "wordweight": 10, "n": 384,
+                "quantum": args.quantum, "lines": lines,
+                "rc": sem.returncode}
+            for ln in lines:
+                print(ln, flush=True)
+        except Exception as e:
+            report["errors"]["semantics"] = str(e)[:160]
     report["elapsed_sec"] = round(time.time() - t0, 1)
     write(os.path.join(HERE, "DAILY-REPORT.json"),
           json.dumps(report, indent=1))

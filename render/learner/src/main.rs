@@ -458,6 +458,7 @@ struct Shared {
     t_errors: Mutex<HashMap<String,String>>,
     robots: Mutex<HashMap<String, Option<Vec<String>>>>,
     weights_cache: Mutex<Option<(u64,String)>>,
+    steps_cache: Mutex<Vec<u64>>,
     started: u64,
 }
 impl Shared {
@@ -479,6 +480,7 @@ fn jesc(s:&str)->String{
 // --- HTTPS via curl, fallback python3 urllib (std Rust has no TLS) ---
 static FETCH_LOCK: Mutex<()> = Mutex::new(());
 static LEARN_LOCK: Mutex<()> = Mutex::new(()); // one learner at a time: 0.1 CPU, health must breathe
+static BOOK_TURN: AtomicUsize = AtomicUsize::new(0); // round-robin: no brain starves
 fn run_fetch(url:&str, post:Option<&str>, headers:&[String]) -> Option<String> {
     let _guard = FETCH_LOCK.lock().unwrap(); // serialize HTTPS subprocesses: free-tier memory
     let mut cmd=Command::new("curl");
@@ -734,8 +736,11 @@ fn commit_state(sh:&Shared)->bool{
     let seen:Vec<String>={let s=sh.feed_seen.lock().unwrap();
         let mut v:Vec<String>=s.iter().cloned().collect();v.sort();
         v.into_iter().rev().take(4000).collect()};
-    let brains:Vec<String>=sh.brains.iter()
-        .map(|b|brain_state_json(&b.lock().unwrap(),true)).collect();
+    // Take LEARN_LOCK first: no learner can then hold a brain lock,
+    // so serialising state never starves behind book learning.
+    let brains:Vec<String>={let _g=LEARN_LOCK.lock().unwrap();
+        sh.brains.iter()
+        .map(|b|brain_state_json(&b.lock().unwrap(),true)).collect()};
     let read:Vec<String>={let s=sh.books_read.lock().unwrap();
         let mut v:Vec<u32>=s.iter().cloned().collect();v.sort();
         v.iter().map(|x|x.to_string()).collect()};
@@ -1036,7 +1041,7 @@ fn pick_next(read:&HashSet<u32>,start:usize,end:usize,cursor:usize)->Option<usiz
     None // shard exhausted: caller clears shard read set for a new pass
 }
 fn book_learner(sh:Arc<Shared>,bi:usize){
-    let chunk=(env_u64("LEARN_CHUNK",50) as usize).clamp(1,100); // small chunks: /health must never wait on a 5000-step lock hold
+    let chunk=(env_u64("LEARN_CHUNK",10) as usize).clamp(1,100); // small chunks: /health must never wait on a 5000-step lock hold
     let shards=2*sh.brains.len();
     let shard=render_slot()*sh.brains.len()+bi;
     let (start,end)=shard_range(shard,shards,BOOKS.len());
@@ -1072,6 +1077,13 @@ fn book_learner(sh:Arc<Shared>,bi:usize){
         let mut pos=if resume_offset>0 && ids.len()>chunk+2{
             resume_offset%(ids.len()-chunk-1)}else{0};
         while pos+chunk<ids.len(){
+            // Fair turn among book learners (max 3s wait, then proceed
+            // anyway so a fetching brain never stalls the others).
+            let k=sh.brains.len(); let wait0=std::time::Instant::now();
+            while BOOK_TURN.load(Ordering::SeqCst)%k!=bi
+                && wait0.elapsed()<Duration::from_secs(3){
+                std::thread::sleep(Duration::from_millis(20));
+            }
             {
                 let _g=LEARN_LOCK.lock().unwrap();
                 let mut b=sh.brains[bi].lock().unwrap();
@@ -1079,6 +1091,7 @@ fn book_learner(sh:Arc<Shared>,bi:usize){
                 b.offset=pos+chunk;
             }
             pos+=chunk;
+            BOOK_TURN.store(bi+1,Ordering::SeqCst);
             // Duty cycle outside all locks: leave CPU for HTTP/health
             // on the 0.1-CPU free tier.
             std::thread::sleep(Duration::from_millis(10));
@@ -1093,7 +1106,10 @@ fn committer(sh:Arc<Shared>){
     let every=env_u64("COMMIT_EVERY_SEC",900);
     let mut last=now(); // first commit after full cycle (redeploy loop guard)
     loop{
-        if now()-last>=every{ if commit_state(&sh){last=now();} else {last=now();} }
+        if now()-last>=every{
+            if commit_state(&sh){last=now();}
+            else {last=now().saturating_sub(every)+120;} // retry in 2 min
+        }
         std::thread::sleep(Duration::from_secs(60));
     }
 }
@@ -1110,16 +1126,20 @@ fn feed_names()->Vec<String>{
     v
 }
 fn health_json(sh:&Shared)->String{
-    let (mut books,mut sources,mut steps)=(Vec::new(),Vec::new(),0u64);
-    for b in &sh.brains{
+    let (mut books,mut sources)=(Vec::new(),Vec::new());
+    // Monotonic total: cache last-seen per-brain steps so a busy brain
+    // never makes the reported total go backwards.
+    let mut cache=sh.steps_cache.lock().unwrap();
+    for (i,b) in sh.brains.iter().enumerate(){
         // /health must answer immediately: never queue behind learning.
         match b.try_lock(){
-            Ok(b)=>{steps+=b.steps;
+            Ok(b)=>{if b.steps>cache[i]{cache[i]=b.steps;}
                 books.push(format!("\"{}\"",jesc(&b.book)));
                 sources.push(format!("\"{}\"",jesc(&b.source)));}
             Err(_)=>{books.push("\"learning\"".into());
                 sources.push("\"learning\"".into());}
         }}
+    let steps:u64=cache.iter().sum(); drop(cache);
     format!("{{\"ok\":true,\"engine\":\"rust\",\"steps\":{},\"reservoirs\":{},\"quantum\":\"qpair+qborn+qtri+qquad+qquint\",\"dim\":{},\"books\":[{}],\"book_count\":{},\"books_read\":{},\"sources\":[{}],\"feed_items_learned\":{},\"feed_polls\":{},\"feeds\":[{}],\"teacher_items_learned\":{},\"teacher_chars_learned\":{},\"teacher_live_configured\":{},\"teacher\":[\"Dolly-15k dialogue (CC BY-SA-3.0, Hugging Face)\",\"OpenAssistant oasst1 dialogue (Apache-2.0, Hugging Face)\",\"OpenRouter :free live teacher (only if OPENROUTER_API_KEY set)\"],\"uptime_sec\":{}}}",
         steps,sh.brains.len(),DIM,books.join(","),BOOKS.len(),sh.books_read.lock().unwrap().len(),sources.join(","),
         *sh.feed_items.lock().unwrap(),*sh.feed_polls.lock().unwrap(),
@@ -1263,7 +1283,7 @@ fn main(){
         t_items:Mutex::new(0),t_chars:Mutex::new(0),t_cycles:Mutex::new(0),
         t_live_calls:Mutex::new(0),t_live_items:Mutex::new(0),t_last:Mutex::new(0),
         t_errors:Mutex::new(HashMap::new()),robots:Mutex::new(HashMap::new()),
-        weights_cache:Mutex::new(None),started:now()});
+        weights_cache:Mutex::new(None),steps_cache:Mutex::new(vec![0;k]),started:now()});
     load_state(&sh);
     for bi in 0..k{let s=sh.clone();
         std::thread::spawn(move||book_learner(s,bi));}

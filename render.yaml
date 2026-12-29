@@ -22,7 +22,7 @@ services:
       - key: GITHUB_TOKEN
         sync: false  # secret, set in dashboard; enables state commits to GitHub
       - key: LEARN_CHUNK
-        value: "50"
+        value: "10"
       - key: COMMIT_EVERY_SEC
         value: "900"
       # Optional live distillation teacher: free OpenRouter account key
