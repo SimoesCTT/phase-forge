@@ -68,7 +68,7 @@ a{color:var(--cyan)}code{background:#0d1220;padding:2px 6px;border-radius:6px}
 <p class="small"><span style="color:var(--cyan)">— input</span> &nbsp; <span style="color:var(--gold)">— one-step-ahead prediction</span></p></section>
 
 <section class="card" style="margin-top:16px"><h2>Fresh brain, live: triples + quadruples + quintuples</h2>
-<p><b>Fresh brain reset 2026-12-30</b> on Americo's order: all learned weights and steps cleared, restarted on the new system. Two Render learners on two separate accounts read literature in parallel — four brains each, readout dim 3640 (z + qpair + qborn + 250 sampled raw triples + 250 quadruples + 250 quintuples as phase products). Combinations are not tokens: the continuous phase state superposes them implicitly; the readout measures macroscopic observables of it. Render 1 (SimoesCTT account) commits state to GitHub; Render 2 (sudoavenzoar account) learns in parallel. GitHub is the memory.</p>
+<p><b>Fresh brain reset 2026-12-30</b> on Americo's order: all learned weights and steps cleared, restarted on the new system. Two Render learners on two separate accounts read literature in parallel — four brains each, readout dim 3640 (z + qpair + qborn + 250 sampled raw triples + 250 quadruples + 250 quintuples as phase products). Combinations are not tokens: the continuous phase state superposes them implicitly; the readout measures macroscopic observables of it. Both commit to GitHub with the same token, to separate state files (state.json / state2.json) so they never clobber each other. GitHub is the memory.</p>
 <div class="stats">
 <div class="stat"><b id="r1-steps">—</b><span>Render 1 fresh steps (SimoesCTT)</span></div>
 <div class="stat"><b id="r2-steps">—</b><span>Render 2 fresh steps (sudoavenzoar)</span></div>
@@ -191,7 +191,7 @@ document.getElementById('source').onchange=()=>{feedIdx=0;errAcc=0;errN=0;};
 loop();
 // both Render learners, live — separate accounts, fetched separately:
 // Render 1 phase-forge.onrender.com (SimoesCTT, commits state to GitHub)
-// Render 2 phase-forge-v4h3.onrender.com (sudoavenzoar, no token)
+// Render 2 phase-forge-v4h3.onrender.com (sudoavenzoar, same token, state2.json)
 (function(){
   var hosts=[['r1-steps','Render 1 (SimoesCTT)','https://phase-forge.onrender.com/health'],
              ['r2-steps','Render 2 (sudoavenzoar)','https://phase-forge-v4h3.onrender.com/health']];

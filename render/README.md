@@ -12,7 +12,8 @@ Americo's design (2026-12-29): Render runs it, GitHub remembers it.
   `GITHUB_TOKEN` secret set in the Render dashboard; never in code).
   On wake it reloads that state and resumes where it left off.
 - Free tier: 750 instance-hours/month per account, 0.1 CPU / 512 MB.
-  Render 1 (SimoesCTT) commits state; Render 2 (sudoavenzoar) does not.
+  Both commit with the same GitHub token to separate state files:
+  Render 1 render/state.json, Render 2 render/state2.json.
 
 Honest scope: next-character prediction on literature. It is learning
 letter/word rhythms, not meaning; it cannot talk or code yet. Daily

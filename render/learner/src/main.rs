@@ -44,7 +44,18 @@ const LR: f64 = 0.05;
 const GC: f64 = 0.73736887808;
 const GS: f64 = 0.67549029426;
 const REPO: &str = "SimoesCTT/phase-forge";
-const STATE_PATH: &str = "render/state.json";
+// Separate state per Render account (2026-12-30): both learners hold
+// the same GitHub token and both commit — Render 1 (phase-forge)
+// writes render/state.json, Render 2 (phase-forge-v4h3, sudoavenzoar
+// account) writes render/state2.json, so they never clobber each
+// other. Each reloads only its own file on wake.
+fn state_path() -> String {
+    let p = env("PF_STATE_PATH", "");
+    if !p.is_empty() { return p; }
+    let h = env("RENDER_EXTERNAL_HOSTNAME", "");
+    if h.contains("v4h3") { "render/state2.json".into() }
+    else { "render/state.json".into() }
+}
 // Diet catalogue (2026-12-30): 600 Project Gutenberg public-domain
 // English fiction/drama titles, generated from Gutenberg's own
 // pg_catalog.csv: Language=en, fiction/drama subjects, every author
@@ -662,7 +673,7 @@ fn brain_state_json(b:&Brain,with_w:bool)->String{
     s
 }
 fn load_state(sh:&Shared){
-    let url=format!("https://raw.githubusercontent.com/{}/main/{}",REPO,STATE_PATH);
+    let url=format!("https://raw.githubusercontent.com/{}/main/{}",REPO,state_path());
     let Some(txt)=run_fetch(&url,None,&[]) else {
         println!("no prior GitHub state (fresh brain)"); return; };
     // split per-brain objects by "seed": occurrences inside brains array
@@ -709,14 +720,14 @@ fn load_state(sh:&Shared){
         *sh.t_items.lock().unwrap()=json_u64(t,"items_learned").unwrap_or(0);
         *sh.t_chars.lock().unwrap()=json_u64(t,"chars_learned").unwrap_or(0);
     }
-    println!("resumed from GitHub state: steps={}",sh.total_steps());
+    println!("resumed from GitHub {}: steps={}",state_path(),sh.total_steps());
 }
 fn commit_state(sh:&Shared)->bool{
     let tok=env("GITHUB_TOKEN","");
     if tok.is_empty(){println!("GITHUB_TOKEN unset: state in memory only");return false;}
     let headers=vec![format!("Authorization: Bearer {}",tok),
         "Accept: application/vnd.github+json".into()];
-    let api=format!("https://api.github.com/repos/{}/contents/{}",REPO,STATE_PATH);
+    let api=format!("https://api.github.com/repos/{}/contents/{}",REPO,state_path());
     let cur=run_fetch(&api,None,&headers).unwrap_or_default();
     let sha=field_str(&cur,"sha").unwrap_or_default();
     let seen:Vec<String>={let s=sh.feed_seen.lock().unwrap();

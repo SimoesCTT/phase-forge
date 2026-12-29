@@ -411,7 +411,10 @@ CODE_TEXTS = [  # Americo's own repos: code + docs, his licence, his call
 INSTANCE_SHIFT = int(hashlib.sha256(
     os.environ.get("RENDER_EXTERNAL_HOSTNAME", "local").encode()).hexdigest()[:4], 16)
 REPO = "SimoesCTT/phase-forge"
-STATE_PATH = "render/state.json"
+import os as _os
+STATE_PATH = _os.environ.get("PF_STATE_PATH") or (
+    "render/state2.json" if "v4h3" in _os.environ.get("RENDER_EXTERNAL_HOSTNAME","")
+    else "render/state.json")  # separate state per Render account
 
 def codebook_phase(sym, osc):
     h = ((sym * 0x9E3779B1) ^ (osc * 0x85EBCA6B) ^ 0x27D4EB2F) & 0xFFFFFFFF
