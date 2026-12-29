@@ -190,6 +190,7 @@ fn jesc(s:&str)->String{
 }
 // --- HTTPS via curl, fallback python3 urllib (std Rust has no TLS) ---
 static FETCH_LOCK: Mutex<()> = Mutex::new(());
+static LEARN_LOCK: Mutex<()> = Mutex::new(()); // one learner at a time: 0.1 CPU, health must breathe
 fn run_fetch(url:&str, post:Option<&str>, headers:&[String]) -> Option<String> {
     let _guard = FETCH_LOCK.lock().unwrap(); // serialize HTTPS subprocesses: free-tier memory
     let mut cmd=Command::new("curl");
@@ -266,12 +267,13 @@ fn learn_text(sh:&Shared,brain:usize,text:&str,label:&str,priority:bool)->usize{
     if priority{sh.feed_active.fetch_add(1,Ordering::SeqCst);}
     let n=ids.len().saturating_sub(1);
     // chunked so HTTP/other brains interleave; Rust chunks are big
-    for seg in ids.chunks(101){
+    for seg in ids.chunks(201){
+        let _g=LEARN_LOCK.lock().unwrap();
         let mut b=sh.brains[brain].lock().unwrap();
         b.source=label.to_string();
         b.learn_ids(seg);
         drop(b);
-        std::thread::sleep(Duration::from_millis(2));
+        std::thread::sleep(Duration::from_millis(20));
     }
     if priority{sh.feed_active.fetch_sub(1,Ordering::SeqCst);}
     n
@@ -675,7 +677,7 @@ fn teacher_learner(sh:Arc<Shared>){
 }
 
 fn book_learner(sh:Arc<Shared>,bi:usize){
-    let chunk=env_u64("LEARN_CHUNK",50) as usize; // Rust: 80x Python chunk
+    let chunk=env_u64("LEARN_CHUNK",200) as usize; // Rust: 80x Python chunk
     let mut idx=bi+shift();
     loop{
         let (gid,title)=BOOKS[idx%BOOKS.len()]; idx+=sh.brains.len();
@@ -689,9 +691,12 @@ fn book_learner(sh:Arc<Shared>,bi:usize){
             if b.offset>0 && ids.len()>chunk+2{b.offset%(ids.len()-chunk-1)}else{0}};
         while pos+chunk<ids.len(){
             {
+                let _g=LEARN_LOCK.lock().unwrap();
                 let mut b=sh.brains[bi].lock().unwrap();
                 b.learn_ids(&ids[pos..=pos+chunk]);
                 b.offset=pos+chunk;
+                drop(b);
+                std::thread::sleep(Duration::from_millis(20));
             }
             pos+=chunk;
             // tiny yield only: Rust loop is the point. Feed priority pause.
