@@ -61,23 +61,48 @@ a{color:var(--cyan)}code{background:#0d1220;padding:2px 6px;border-radius:6px}
 <p>Learning is synchronisation plus a trained readout. In the Rust core the readout is ridge regression, closed form, one linear solve, then quantised to int8 — the shipped model is a few hundred bytes of head plus regenerable oscillator parameters from a seed. On this page the readout learns online instead, so you can watch it adapt live.</p>
 <h3>Measured, not promised</h3>
 <p class="small">Benchmarks restart from zero with the reset brain; only measurements from 30 December 2026 onward are reported.</p>
-<p class="warn small"><b>Honest limits.</b> This is a small streaming predictor and anomaly detector, not a language model and not AGI. It will not write essays. The gamma-frequency distribution helps in our tests; “zeta zeros in order are magic” is <i>not</i> established — shuffled-gamma and log-spaced ablations are built into the Rust core precisely to keep that claim honest. Benchmarks above are on standard chaotic series, not your data; bring your own stream and measure.</p>
-<p><a href="https://github.com/SimoesCTT/phase-forge">Source on GitHub</a> · <a href="https://payhip.com/b/gFvdj">Phase Forge on Payhip</a> · <a href="https://simoesctt.github.io/aegis-ai-blocker/">Aegis — the all-in-one AI blocker</a></p>
+<p class="warn small"><b>Honest limits.</b> Phase Forge is a small phase-based language brain in early training, restarted from zero on 30 December 2026. Generation is currently word fragments, not conversation: it does not yet answer questions, write essays, or code. Benchmarks restart from the reset and only measurements from 30 December 2026 onward are reported. It is not a large language model and not AGI.</p>
+<p><a href="https://github.com/SimoesCTT/phase-forge">Source on GitHub</a> · <a href="https://simoesctt.github.io/aegis-ai-blocker/">Aegis — the all-in-one AI blocker</a></p>
 <p class="small">© Americo Simoes / OLYSSIPO. Source-Available Licence: individual use open; Linux distros may not package or redistribute without written permission.</p>
 </section>
 </main>
 <script>
 "use strict";
 // JS port of phase-ai-cpu PhaseReservoir (same equations, gamma table).
-window.__stackRate=0;window.__stackPrev=null;window.__stackHist=[];
+window.__stackRate=null;window.__stackPrev=null;window.__stackHist=[];
 async function pollStack(){
   try{
     const hs=['https://phase-forge.onrender.com/health','https://phase-forge-v4h3.onrender.com/health'];
     const rs=await Promise.all(hs.map(h=>fetch(h).then(r=>r.json()).catch(()=>null)));
-    const now=Date.now();const tot=rs.reduce((a,r)=>a+(r?r.steps:0),0);
-    if(window.__stackPrev&&tot>=window.__stackPrev.tot)
-      window.__stackRate=(tot-window.__stackPrev.tot)/((now-window.__stackPrev.now)/1000);
-    window.__stackPrev={tot:tot,now:now};
+    const now=Date.now();
+    // Rate only from per-host deltas over one poll interval, and only
+    // when steps and uptime are both monotonic (a restart/redeploy or
+    // state reload invalidates the sample). Implausible rates are
+    // discarded; until a clean sample exists the rate is "measuring".
+    let rate=null;
+    if(window.__stackPrev){
+      const dt=(now-window.__stackPrev.now)/1000;let sum=0,ok=dt>=2&&dt<=30;
+      for(let i=0;i<2&&ok;i++){
+        const r=rs[i],q=window.__stackPrev.rs[i];
+        if(!r||!q||r.steps<q.steps||r.uptime_sec<q.uptime_sec-1){ok=false;break;}
+        const du=r.uptime_sec-q.uptime_sec;
+        if(du<0||du>dt+5){ok=false;break;}
+        const ri=(r.steps-q.steps)/dt;
+        if(ri>3000){ok=false;break;}
+        sum+=ri;
+      }
+      if(ok)rate=sum;
+    }
+    if(rate===null)window.__stackRate=null;
+    else window.__stackRate=window.__stackRate===null?rate:0.5*window.__stackRate+0.5*rate;
+    window.__stackPrev={rs:rs.map(r=>r?{steps:r.steps,uptime_sec:r.uptime_sec}:null),now:now};
+    // Stat cards fill from the same poll data.
+    const set=(id,v)=>{const e=document.getElementById(id);if(e)e.textContent=v;};
+    set('r1-steps',rs[0]?rs[0].steps.toLocaleString():'down');
+    set('r2-steps',rs[1]?rs[1].steps.toLocaleString():'down');
+    const live=rs.filter(r=>r);
+    set('r-total',live.length?live.reduce((a,r)=>a+r.steps,0).toLocaleString():'down');
+    set('r-brains',live.length?live.reduce((a,r)=>a+r.reservoirs,0):'—');
     window.__stackHist.push({t:now,s1:rs[0]?rs[0].steps:null,s2:rs[1]?rs[1].steps:null,rate:window.__stackRate,
       books:rs.reduce((a,r)=>a+(r?r.books_read:0),0),feeds:rs.reduce((a,r)=>a+(r?r.feed_items_learned:0),0),
       teacher:rs.reduce((a,r)=>a+(r?r.teacher_items_learned:0),0)});
@@ -86,10 +111,10 @@ async function pollStack(){
     const ms=document.getElementById('merge-status');
     document.getElementById('stack-meta').textContent=
       'Merge: '+(ms?ms.textContent:'—')+' · Daily retrain 17:22 SGT · Kaggle scale sweep queued · Embedded brain reset 2026-12-30, flag 915';
-    const f=r=>r?('healthy · steps '+r.steps.toLocaleString()+' · uptime '+r.uptime_sec+'s · dim '+r.dim+' · '+r.quantum+' · books '+r.books_read+' · feeds '+r.feed_items_learned+' · teacher '+r.teacher_items_learned):'DOWN / unreachable';
+    const f=r=>r?('healthy · steps '+r.steps.toLocaleString()+' · uptime '+r.uptime_sec+'s · dim '+r.dim+' · '+r.quantum+' · books read '+r.books_read+' of '+(r.book_count||600)+' catalogue · feeds '+r.feed_items_learned+' · teacher '+r.teacher_items_learned):'DOWN / unreachable';
     document.getElementById('stack-live').textContent=
       'Render 1 (SimoesCTT): '+f(rs[0])+' | Render 2 (sudoavenzoar): '+f(rs[1])+
-      ' | combined learning rate '+window.__stackRate.toFixed(1)+' steps/sec | polled '+new Date().toLocaleTimeString()+' SGT';
+      ' | combined learning rate '+(window.__stackRate===null?'measuring…':window.__stackRate.toFixed(1)+' steps/sec')+' | polled '+new Date().toLocaleTimeString()+' SGT';
   }catch(e){}
 }
 function drawStackGraph(){
@@ -97,7 +122,7 @@ function drawStackGraph(){
   const H=window.__stackHist;g.clearRect(0,0,640,220);
   if(H.length<2){g.fillStyle='#8b98b8';g.fillText('Collecting live samples…',12,20);return;}
   const maxS=Math.max(...H.map(h=>Math.max(h.s1||0,h.s2||0)),1);
-  const maxR=Math.max(...H.map(h=>h.rate),1);
+  const maxR=Math.max(...H.map(h=>h.rate||0),1);
   const line=(get,max,col)=>{g.strokeStyle=col;g.lineWidth=2;g.beginPath();
     H.forEach((h,i)=>{const v=get(h);if(v===null)return;
       const px=i/(H.length-1)*620+10,py=200-(v/max)*180;i?g.lineTo(px,py):g.moveTo(px,py);});g.stroke();};
@@ -105,7 +130,7 @@ function drawStackGraph(){
   const last=H[H.length-1];
   g.fillStyle='#dbe4f5';g.font='13px sans-serif';
   g.fillText('Render 1 steps '+(last.s1??'down')+' · Render 2 steps '+(last.s2??'down')+
-    ' · '+last.rate.toFixed(1)+' steps/sec · books '+last.books+' · feeds '+last.feeds+' · teacher '+last.teacher,12,16);
+    ' · '+(last.rate===null?'rate measuring…':last.rate.toFixed(1)+' steps/sec')+' · books read '+last.books+' · feeds '+last.feeds+' · teacher '+last.teacher,12,16);
 }
 async function pollGithubState(){
   try{
@@ -120,7 +145,6 @@ async function pollGithubState(){
   }catch(e){}
 }
 pollStack();setInterval(pollStack,5000);pollGithubState();setInterval(pollGithubState,120000);
-loop();
 // both Render learners, live — separate accounts, fetched separately:
 // Render 1 phase-forge.onrender.com (SimoesCTT, commits state to GitHub)
 // Render 2 phase-forge-v4h3.onrender.com (sudoavenzoar, same token, state2.json)
@@ -158,6 +182,7 @@ const BRIDGE = {"alphabet": " abcdefghijklmnopqrstuvwxyz0123456789.,;:!?'-()/\n\
   const A = BRIDGE.alphabet, NA = A.length, n = BRIDGE.n;
   const raw = atob(BRIDGE.weights_b64);
   const W = new Int8Array(raw.length);
+  const GC = 0.73736887808, GS = 0.67549029426; // golden-angle rotation, as in the Rust core
   for (let i=0;i<raw.length;i++) W[i] = raw.charCodeAt(i) << 24 >> 24;
   function phase(sym, osc){
     let h = (Math.imul(sym, 0x9E3779B1) ^ Math.imul(osc, 0x85EBCA6B) ^ 0x27D4EB2F) >>> 0;
@@ -290,7 +315,8 @@ const BRIDGE = {"alphabet": " abcdefghijklmnopqrstuvwxyz0123456789.,;:!?'-()/\n\
     const rs=renderScores();
     if (!rs) return out;
     const ze=zscore(out), zr2=zscore(rs), blended=new Float64Array(NA);
-    for (let s=0;s<NA;s++) blended[s]=(1-MERGE_W)*ze[s]+MERGE_W*zr2[s];
+    const mw = EMBEDDED_ZERO ? 1 : MERGE_W;
+    for (let s=0;s<NA;s++) blended[s]=(1-mw)*ze[s]+mw*zr2[s];
     return blended;
   }
 
@@ -302,7 +328,8 @@ const BRIDGE = {"alphabet": " abcdefghijklmnopqrstuvwxyz0123456789.,;:!?'-()/\n\
   const MERGE_W = 0.30;
   const RENDER_HOSTS = ['https://phase-forge.onrender.com',
                         'https://phase-forge-v4h3.onrender.com'];
-  let renderBrains = [], mergeSteps = 0, mergeSync = null, mergeHosts = 0;
+  let renderBrains = [], mergeSteps = 0, mergeSync = null, mergeHosts = 0, mergeTried = false;
+  const EMBEDDED_ZERO = !W.some(v => v !== 0);
   function RenderBrain(seed, W, scale){
     const N = 128, sh = seed * 0.37;
     const lo = Math.log(0.02), hi = Math.log(1.2);
@@ -393,12 +420,15 @@ const BRIDGE = {"alphabet": " abcdefghijklmnopqrstuvwxyz0123456789.,;:!?'-()/\n\
     if (!el) return;
     const embDate = BRIDGE.trained_unix
       ? new Date(BRIDGE.trained_unix * 1000).toLocaleDateString() : 'unknown';
-    if (renderBrains.length){
+    if (!mergeTried && !renderBrains.length){
+      el.textContent = 'Continuous merge: syncing live Render brains…';
+    } else if (renderBrains.length){
       el.textContent = 'Continuous merge LIVE: ' + renderBrains.length +
         ' Render brains (' + mergeHosts + '/2 hosts) · ' +
         mergeSteps.toLocaleString() + ' live steps merged · last sync ' +
         mergeSync.toLocaleTimeString() + ' · blend weight ' + MERGE_W +
-        ' · embedded brain reset 2026-12-30, flag 915 triples+quadruples+quintuples.';
+        (EMBEDDED_ZERO ? ' · embedded retrain pending, Render brains only' :
+        ' · embedded brain reset 2026-12-30, flag 915 triples+quadruples+quintuples') + '.';
     } else {
       el.textContent = 'Continuous merge: Render unreachable — embedded brain alone ' +
         '(brain reset 2026-12-30, flag 915). Retrying every 60s.';
@@ -408,7 +438,8 @@ const BRIDGE = {"alphabet": " abcdefghijklmnopqrstuvwxyz0123456789.,;:!?'-()/\n\
     const brains = []; let steps = 0, hosts = 0;
     for (const host of RENDER_HOSTS){
       try {
-        const r = await fetch(host + '/weights');
+        const r = await fetch(host + '/weights',
+          {signal: AbortSignal.timeout(20000)});
         if (!r.ok) continue;
         const d = await r.json();
         for (const b of d.brains){
@@ -424,6 +455,7 @@ const BRIDGE = {"alphabet": " abcdefghijklmnopqrstuvwxyz0123456789.,;:!?'-()/\n\
       renderBrains = brains; mergeSteps = steps; mergeHosts = hosts;
       mergeSync = new Date();
     }
+    mergeTried = true;
     mergeStatus();
     if (typeof show === 'function') show();
   }
