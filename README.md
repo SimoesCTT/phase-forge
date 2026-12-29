@@ -58,7 +58,7 @@ sampled raw triples+quadruples+quintuples applied live stack-wide
     (z-scored, Render weight 0.30). Generation reflects current
     Render learning within a minute, all day; embedded-only
     fallback if Render is unreachable. The embedded brain itself is
-    still retrained daily (17:22 SGT) on the licence-clean diet —
+    still merge-retrained every 12 hours (05:22 and 17:22 SGT) on the licence-clean diet —
     rotating 48-book subset of the 600-title public-domain
     catalogue, feeds, teacher dialogue.
 - **Parallel reservoirs on Render** (`render/`): four brains learn four

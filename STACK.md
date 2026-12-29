@@ -222,7 +222,7 @@ not logits or weights.
   model's weights. It teaches conversation shape and vocabulary; it
   does not by itself make Phase Forge talk.
 
-## 8. Continuous merge (Render → webpage, all day) + daily retrain
+## 8. Continuous merge (Render → webpage, all day) + 12-hourly merge retrain
 
 **Continuous merge (2026-12-30, Americo's design point: one brain,
 merging instantly all day long).** Each Render learner serves
@@ -269,8 +269,8 @@ but modest (+0.35 points books). Unifying the feature map so Render
 online learning updates the very readout the webpage embeds remains
 the follow-on, gated on the Kaggle 1,280–1,536 scale verdict.
 
-**Daily retrain (embedded brain refresh).**
-`symbol-bridge/retrain_daily.py`, run daily at **17:22 SGT** by the
+**Merge retrain every 12 hours (embedded brain refresh).**
+`symbol-bridge/retrain_daily.py`, run every 12 hours at **05:22 and 17:22 SGT** by the
 `phase-forge-daily` scheduled job, fully autonomous. It retrains the
 embedded webpage brain on the licence-clean diet: both Render
 `/health` + `/state`, a rotating 48-book subset of the 600-title
@@ -352,7 +352,7 @@ curl https://phase-forge-v4h3.onrender.com/health
 curl "https://phase-forge.onrender.com/predict?text=hello%20my%20friend"
 ```
 
-Daily retrain (what the 17:22 SGT job runs):
+Merge retrain (what the 05:22/17:22 SGT job runs):
 
 ```sh
 python3 symbol-bridge/retrain_daily.py
@@ -476,7 +476,7 @@ learner, Python fallback and webpage JS mirror), old state
 migrating losslessly per row with new blocks at exactly zero and
 all learned weights/steps preserved, learning online from there.
 unmeasured; inclusion was a project decision; measurement follows from
-live learning + daily retrain. QPROJ remains an opt-in flag (64).
+live learning + 12-hourly merge retrain. QPROJ remains an opt-in flag (64).
 First live deploy regressed generation (tuple-product magnitudes
 swamped NLMS norm/int8 quantisation and poisoned the merge;
 embedded zero-init graft itself was proven byte-identical in
