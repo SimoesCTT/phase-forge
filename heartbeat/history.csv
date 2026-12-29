@@ -2,3 +2,4 @@ unix,runs,steps_total,points,rmse_first_c,rmse_second_c,rmse_persistence_c,sourc
 1798472231,1,191,192,1.1736,0.5883,0.9180,open-meteo-singapore
 1798472284,2,382,192,1.1640,0.6381,0.9180,open-meteo-singapore
 1798480352,3,573,192,1.1650,0.6721,0.9180,open-meteo-singapore
+1798509286,4,764,192,0.9781,0.5931,0.7791,open-meteo-singapore
