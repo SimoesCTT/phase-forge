@@ -524,14 +524,17 @@ on both. Neither projection nor triples beats baseline on both
 metrics. On Americo's order the same day ("apply it to Render 1
 and 2 and GitHub and webpage; Kaggle we sort after") raw triples
 were then **applied live across the whole stack**, semantics-first,
-with the char cost stated plainly: daily retrain default quantum
-147 (19+QTRI) behind the held-out regression guard; embedded
-webpage brain flag 147 with the triple block zero-initialised
-(generation unchanged until the daily retrain trains it); both
-Render learners dim 640→4640 (1000 sampled triples, identical
-hash maths in Rust learner, Python fallback and webpage JS mirror),
-old state migrating losslessly per row with the QTRI block at
-exactly zero and all learned weights/steps preserved, learning
-triples online from there. QPROJ/QQUAD/QQUINT remain opt-in flags
-(64/256/512). Full table, condition numbers and limits:
+with the char cost stated plainly, and Americo then added
+quadruples and quintuples too ("then we can measure"): daily
+retrain default quantum 915 (19+QTRI+QQUAD+QQUINT) behind the
+held-out regression guard; embedded webpage brain flag 915 with
+the new blocks zero-initialised (generation unchanged until the
+daily retrain trains them); both Render learners dim 640→12640
+(1000 sampled tuples per order, identical hash maths in Rust
+learner, Python fallback and webpage JS mirror), old state
+migrating losslessly per row with new blocks at exactly zero and
+all learned weights/steps preserved, learning online from there.
+Quadruples screened 25.83% cloze (lost) and quintuples are
+unmeasured; inclusion is Americo's call, measurement follows from
+live learning + daily retrain. QPROJ remains an opt-in flag (64). Full table, condition numbers and limits:
 `symbol-bridge/RESULTS-grok-readout.txt`.

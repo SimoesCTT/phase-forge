@@ -31,8 +31,9 @@ state is committed back here.
 Combinations of oscillators are not tokens to enumerate: the
 continuous phase state superposes multi-body terms implicitly, and
 the readout measures macroscopic observables of it (projection /
-sampled raw triples applied live stack-wide 2026-12-30 — cloze
-29.25% vs 28.92% baseline, char top-1 lower; see STACK.md §18).
+sampled raw triples+quadruples+quintuples applied live stack-wide
+2026-12-30 — triples cloze 29.25% vs 28.92% baseline (char lower),
+quads 25.83%, quints unmeasured; see STACK.md §18).
 
 ## What exists now (measured, 2026-12-29)
 
