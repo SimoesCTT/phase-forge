@@ -6,7 +6,7 @@ Americo's design (2026-12-29): Render runs it, GitHub remembers it.
   While awake, `app.py` continuously ingests licence-clean public-domain
   literature (Project Gutenberg), learns online — symbol → phases → symbol,
   128 phasors, NLMS readout only, CPU, no GPU, no backprop — and serves
-  `/`, `/health`, `/state`, `/predict?text=…`, `/generate?text=…`.
+  `/`, `/health`, `/state`, `/weights`, `/predict?text=…`, `/generate?text=…`.
 - **GitHub** (`SimoesCTT/phase-forge`): the memory. Every ~15 minutes the
   service commits its learned state to `render/state.json` (needs the
   `GITHUB_TOKEN` secret set in the Render dashboard; never in code).
@@ -131,13 +131,18 @@ from the teacher's words by phase prediction, not from logits or
 weights. It teaches dialogue shape and vocabulary; it does not by
 itself make Phase Forge talk or reason.
 
-## Alignment fix + daily webpage merge (2026-12-29)
+## Alignment fix + continuous webpage merge (2026-12-29/30)
 
 `learn_char` used to score/update before stepping the current
 symbol, while `/generate` steps first — measured on held-out books:
 22.6% top-1 scored pre-step vs 13.5% as served. Training and
 generation now share one alignment (step, then predict/update);
-existing weights adapt online. Render's learning merges into the
-webpage brain daily by diet, not by weight averaging (ensembling
-hurt): see `symbol-bridge/retrain_daily.py` and
-`symbol-bridge/RESULTS-daily-merge.txt`.
+existing weights adapt online.
+
+Continuous merge (2026-12-30): `/weights` serves the four brains'
+readouts int8-quantised (~239 KB, read-only). The webpage fetches
+both Render hosts every 60 seconds, runs those exact brains
+in-browser, and blends scores per character with its embedded ridge
+brain (0.70·z(embedded) + 0.30·z(Render ensemble); measured held-out
+books 45.94% → 46.29% top-1). The daily diet retrain still refreshes
+the embedded brain. See `symbol-bridge/RESULTS-continuous-merge.txt`.

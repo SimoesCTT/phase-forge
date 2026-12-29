@@ -50,7 +50,7 @@ webpage is the public face.
                         │  SimoesCTT/phase-forge                   │
                         │  code · weights · state · heartbeat      │
                         └──────▲──────────────▲──────────────▲─────┘
-                               │ commits      │ daily merge│ weekly
+                               │ commits      │ continuous merge│ weekly
                                │ state        │ retrain    │ sweep
               ┌────────────────┴───┐  ┌───────┴────────┐  ┌──┴────────────┐
               │ Render learner 1   │  │ Webpage brain  │  │ Kaggle GPU    │
@@ -228,34 +228,50 @@ not logits or weights.
   model's weights. It teaches conversation shape and vocabulary; it
   does not by itself make Phase Forge talk.
 
-## 8. The daily merge (Render → webpage brain)
+## 8. Continuous merge (Render → webpage, all day) + daily retrain
 
+**Continuous merge (2026-12-30, Americo's design point: one brain,
+merging instantly all day long).** Each Render learner serves
+`/weights`: its four brains' readouts, int8-quantised, ~239 KB. The
+webpage fetches both hosts' `/weights` on load and every 60 seconds,
+runs those exact 8 brains locally in JavaScript, and blends their
+scores with the embedded 640-oscillator ridge brain on every
+character: `0.70·z(embedded) + 0.30·z(Render ensemble)`. Webpage
+generation therefore reflects current Render learning within a
+minute. If Render is unreachable the page falls back to the embedded
+brain alone and says so in the merge-status line (live steps merged,
+last sync, blend weight, embedded-brain date).
+
+Measured 2026-12-30 on held-out books/dialogue never trained on
+(8,000 scored positions each, int8 weights as served): embedded
+alone books **45.94% top-1 / 75.22% top-5**, Render 1 alone 37.43%,
+Render 2 alone 37.02%, both Renders 37.63% — the Render brains are
+far stronger than the 13.5% ensemble measured 2026-12-29 before the
+alignment fix and ~84M steps each. Merged at weight 0.30: books
+**46.29% / 76.83%**, dialogue 43.01% → **43.18%**. Weight 0.50
+regresses (45.20%), so 0.30 is the shipped, measured-safe weight.
+Full table: `symbol-bridge/RESULTS-continuous-merge.txt`.
+
+Honest limits: this is score-level consolidation of two architectures
+(embedded ridge brain + live NLMS Render brains), not yet a single
+unified readout trained end-to-end. The Render contribution is real
+but modest (+0.35 points books). Unifying the feature map so Render
+online learning updates the very readout the webpage embeds remains
+the follow-on, gated on the Kaggle 1,280–1,536 scale verdict.
+
+**Daily retrain (embedded brain refresh).**
 `symbol-bridge/retrain_daily.py`, run daily at **17:22 SGT** by the
-`phase-forge-daily` scheduled job, fully autonomous.
+`phase-forge-daily` scheduled job, fully autonomous. It retrains the
+embedded webpage brain on the licence-clean diet: both Render
+`/health` + `/state`, a rotating 48-book subset of the 600-title
+catalogue (full cycle ~12 days), fresh feed items, and teacher rows
+with day-advanced offsets; regression-guards the embed (a >2-point
+held-out drop blocks embedding); writes
+`symbol-bridge/DAILY-REPORT.json` and pushes.
 
-Render weights cannot be averaged into the webpage brain — measured:
-on three held-out Gutenberg books never trained on by either, webpage
-brain 43.13% top-1, Render ensemble 13.5%, webpage + 0.2×Render
-42.7%. Ensembling hurts. So the merge is a **diet merge**: retrain a
-bigger webpage brain on Render's full licence-clean diet.
-
-Each run it:
-
-1. Fetches both Render `/health` + `/state`, a rotating 48-book
-   subset of the 600-title catalogue (full cycle ~12 days), fresh feed
-   items, and teacher rows with day-advanced offsets.
-2. Trains the 640-oscillator brain (first run: 6,105,194 diet chars,
-   ~98,570 readout rows, 881 seconds).
-3. Regression-guards the embed: a >2-point held-out drop blocks
-   embedding the new brain.
-4. Writes `symbol-bridge/DAILY-REPORT.json` and pushes; the webpage
-   and both Renders pick up the new code/weights.
-
-First merge result (2026-12-29): held-out books **44.15% top-1**
-(*Northanger Abbey* 44.45%, *A Tale of Two Cities* 44.54%,
-*Oliver Twist* 43.47%) vs 43.13% for the previous 512 brain — +1.02
-points. Held-out teacher dialogue 43.86% top-1, 73.97% top-5. See
-`symbol-bridge/RESULTS-daily-merge.txt`.
+First diet-merge result (2026-12-29): held-out books **44.15% top-1**
+vs 43.13% for the previous 512 brain; held-out teacher dialogue
+43.86% top-1. See `symbol-bridge/RESULTS-daily-merge.txt`.
 
 ## 9. Kaggle weekly GPU sweep
 

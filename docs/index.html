@@ -95,7 +95,8 @@ a{color:var(--cyan)}code{background:#0d1220;padding:2px 6px;border-radius:6px}
 <p class="small">Next character, top 5: <b id="bridge-top" style="color:var(--gold)">…</b></p>
 <div><button id="bridge-gen">Generate 160 characters</button></div>
 <p class="small" id="bridge-out" style="white-space:pre-wrap"></p>
-<p class="small">Daily Render→webpage merge (2026-12-29): the Render brains' weights cannot be averaged into this brain (different phase keys; an ensemble test on held-out books hurt, 43.1% → 42.7%), so their <i>diet</i> merges instead — this 640-oscillator brain is retrained daily on Render's books, feeds and teacher dialogue. Measured on held-out books it had never seen (Northanger Abbey, A Tale of Two Cities, Oliver Twist): <b>44.2% next-character top-1</b>, up from 43.1% for the previous 512-oscillator brain, and <b>43.9%</b> on held-out teacher dialogue. The earlier 512 brain measured 55.1% top-1 on held-out Aegis docs/code. The whole trained readout is 403,270 int8 weights embedded in this page; the codebook regenerates from the hash. Licence-clean diet only, no pirated modern text. Honest limit: it has learned letter and word rhythms, not meaning. It cannot talk or code — yet. This is the bridge, and the measuring instrument for what comes next. <a href="https://github.com/SimoesCTT/phase-forge/tree/main/symbol-bridge">Bridge source</a></p>
+<p class="small" id="merge-status">Continuous merge: syncing live Render brains…</p>
+<p class="small">Continuous Render→webpage merge (2026-12-30): this page fetches both Render learners' live weights (<code>/weights</code>, int8) every 60 seconds and runs those exact 8 brains locally in your browser, blending their scores with the embedded 640-oscillator ridge brain on every character (z-scored blend, Render weight 0.30 — measured on held-out books 2026-12-30: embedded alone 45.94% top-1, Render brains alone 37.63%, merged 46.29%; dialogue 43.01% → 43.18%). Webpage generation therefore reflects current Render learning within a minute, all day long. If Render is unreachable the page falls back to the embedded brain alone. The daily 17:22 SGT diet retrain still refreshes the embedded brain itself.</p>
 </section>
 
 <section class="card" style="margin-top:16px"><h2>How it learns</h2>
@@ -321,10 +322,137 @@ const BRIDGE = {"alphabet": " abcdefghijklmnopqrstuvwxyz0123456789.,;:!?'-()/\n\
     for (let i=0;i<f.length;i++){ if(!f[i]) continue;
       const base=i*NA, k=f[i]*BRIDGE.scale;
       for (let s=0;s<NA;s++) out[s]+=k*W[base+s]; }
+    const rs=renderScores();
+    if (!rs) return out;
+    const ze=zscore(out), zr2=zscore(rs), blended=new Float64Array(NA);
+    for (let s=0;s<NA;s++) blended[s]=(1-MERGE_W)*ze[s]+MERGE_W*zr2[s];
+    return blended;
+  }
+
+  // ---- Continuous merge (2026-12-30): live Render brains in-browser ----
+  // Fetches /weights (int8) from both Render learners every 60s and runs
+  // those exact brains locally; scores blend per character with the
+  // embedded ridge brain: 0.70*z(embedded) + 0.30*z(Render ensemble).
+  // Measured held-out 2026-12-30 (8k positions/book): books 45.94% ->
+  // 46.29% top-1, dialogue 43.01% -> 43.18%. Fallback: embedded alone.
+  const MERGE_W = 0.30;
+  const RENDER_HOSTS = ['https://phase-forge.onrender.com',
+                        'https://phase-forge-v4h3.onrender.com'];
+  let renderBrains = [], mergeSteps = 0, mergeSync = null, mergeHosts = 0;
+  function RenderBrain(seed, W, scale){
+    const N = 128, sh = seed * 0.37;
+    const lo = Math.log(0.02), hi = Math.log(1.2);
+    const ct = new Float64Array(N), st = new Float64Array(N), decay = new Float64Array(N);
+    for (let i = 0; i < N; i++){
+      const t = Math.exp(lo + (i / (N - 1)) * (hi - lo));
+      ct[i] = Math.cos(t + sh * 0.01); st[i] = Math.sin(t + sh * 0.01);
+      decay[i] = Math.min(0.995, Math.max(0.5, 1 - 0.75 * t));
+    }
+    const codeR = [], codeI = [];
+    for (let s = 0; s < NA; s++){
+      const r = new Float64Array(N), im = new Float64Array(N);
+      for (let i = 0; i < N; i++){
+        const p = phase(s, i) + (seed === 0 ? 0 : sh);
+        r[i] = Math.cos(p); im[i] = Math.sin(p);
+      }
+      codeR.push(r); codeI.push(im);
+    }
+    this.zr = new Float64Array(N); this.zi = new Float64Array(N);
+    this.reset = () => { this.zr.fill(0); this.zi.fill(0); };
+    this.step = (sym) => {
+      const pr = this.zr.slice(), pi = this.zi.slice();
+      for (let i = 0; i < N; i++){
+        const prev = i === 0 ? N - 1 : i - 1;
+        let a = decay[i] * (ct[i] * pr[i] - st[i] * pi[i])
+              + 0.16 * (GC * pr[prev] - GS * pi[prev]) + 2.0 * codeR[sym][i];
+        let b = decay[i] * (st[i] * pr[i] + ct[i] * pi[i])
+              + 0.16 * (GS * pr[prev] + GC * pi[prev]) + 2.0 * codeI[sym][i];
+        const m = Math.hypot(a, b);
+        if (m > 3.0){ a *= 3.0 / m; b *= 3.0 / m; }
+        this.zr[i] = a; this.zi[i] = b;
+      }
+    };
+    this.scores = () => {
+      const N2 = 128, half = 64, f = new Float64Array(640);
+      const zr = this.zr, zi = this.zi;
+      f.set(zr); f.set(zi, N2);
+      for (let i = 0; i < half; i++){
+        const j = i + half;
+        f[2*N2+i] = zr[i]*zr[j] - zi[i]*zi[j];
+        f[2*N2+half+i] = zr[i]*zi[j] + zi[i]*zr[j];
+        f[3*N2+i] = zr[i]*zr[j] + zi[i]*zi[j];
+        f[3*N2+half+i] = zi[i]*zr[j] - zr[i]*zi[j];
+      }
+      for (let i = 0; i < N2; i++) f[4*N2+i] = zr[i]*zr[i] + zi[i]*zi[i];
+      const out = new Float64Array(NA);
+      for (let s = 0; s < NA; s++){
+        let acc = 0; const base = s * 640;
+        for (let i = 0; i < 640; i++) acc += W[base + i] * f[i];
+        out[s] = acc * scale;
+      }
+      return out;
+    };
+  }
+  function zscore(s){
+    let mu = 0; for (const v of s) mu += v; mu /= s.length;
+    let va = 0; for (const v of s) va += (v - mu) * (v - mu);
+    const sd = Math.sqrt(va / s.length) + 1e-9;
+    const out = new Float64Array(s.length);
+    for (let i = 0; i < s.length; i++) out[i] = (s[i] - mu) / sd;
     return out;
   }
+  function renderScores(){
+    if (!renderBrains.length) return null;
+    const tot = new Float64Array(NA);
+    for (const b of renderBrains){
+      const s = b.scores();
+      for (let i = 0; i < NA; i++) tot[i] += s[i] / renderBrains.length;
+    }
+    return tot;
+  }
+  function mergeStatus(){
+    const el = document.getElementById('merge-status');
+    if (!el) return;
+    const embDate = BRIDGE.trained_unix
+      ? new Date(BRIDGE.trained_unix * 1000).toLocaleDateString() : 'unknown';
+    if (renderBrains.length){
+      el.textContent = 'Continuous merge LIVE: ' + renderBrains.length +
+        ' Render brains (' + mergeHosts + '/2 hosts) · ' +
+        mergeSteps.toLocaleString() + ' live steps merged · last sync ' +
+        mergeSync.toLocaleTimeString() + ' · blend weight ' + MERGE_W +
+        ' · embedded brain trained ' + embDate + ' (held-out books 44.89%).';
+    } else {
+      el.textContent = 'Continuous merge: Render unreachable — embedded brain alone ' +
+        '(trained ' + embDate + ', held-out books 44.89%). Retrying every 60s.';
+    }
+  }
+  async function syncRender(){
+    const brains = []; let steps = 0, hosts = 0;
+    for (const host of RENDER_HOSTS){
+      try {
+        const r = await fetch(host + '/weights');
+        if (!r.ok) continue;
+        const d = await r.json();
+        for (const b of d.brains){
+          const raw = atob(b.w_b64);
+          const W = new Int8Array(raw.length);
+          for (let i = 0; i < raw.length; i++) W[i] = raw.charCodeAt(i) << 24 >> 24;
+          brains.push(new RenderBrain(b.seed, W, b.scale));
+        }
+        steps += d.steps; hosts++;
+      } catch (e) { /* keep fallback / last good state below */ }
+    }
+    if (brains.length){
+      renderBrains = brains; mergeSteps = steps; mergeHosts = hosts;
+      mergeSync = new Date();
+    }
+    mergeStatus();
+    if (typeof show === 'function') show();
+  }
   function feed(text){ zr.fill(0); zi.fill(0); hist=[]; let f=null;
-    for (const c of text) f=step(symId(c));
+    for (const b of renderBrains) b.reset();
+    for (const c of text){ const s=symId(c); f=step(s);
+      for (const b of renderBrains) b.step(s); }
     return f; }
   function top5(text){
     const f=feed(text||' '); if(!f) return [];
@@ -336,6 +464,7 @@ const BRIDGE = {"alphabet": " abcdefghijklmnopqrstuvwxyz0123456789.,;:!?'-()/\n\
   function show(){ top.textContent = top5(inp.value)
     .map(([c,v])=>c+' ('+v.toFixed(2)+')').join('  '); }
   inp.addEventListener('input', show); show();
+  mergeStatus(); syncRender(); setInterval(syncRender, 60000);
   document.getElementById('bridge-gen').onclick=()=>{
     let text=inp.value||'aegis blocks ';
     let f=feed(text);
@@ -346,6 +475,7 @@ const BRIDGE = {"alphabet": " abcdefghijklmnopqrstuvwxyz0123456789.,;:!?'-()/\n\
       let r=Math.random()*ex.reduce((a,b)=>a+b,0), pick=idx[0];
       for (let j=0;j<5;j++){ r-=ex[j]; if(r<=0){ pick=idx[j]; break; } }
       text+=A[pick]; f=step(pick);
+      for (const b of renderBrains) b.step(pick);
     }
     document.getElementById('bridge-out').textContent=text;
   };

@@ -9,7 +9,7 @@ public measuring instrument.
 
 - **Live webpage / typing demo:** https://simoesctt.github.io/phase-forge/
 - **Alive and learning on Render:** https://phase-forge.onrender.com
-  (`/health`, `/state`, `/predict?text=…`, `/generate?text=…`)
+  (`/health`, `/state`, `/weights`, `/predict?text=…`, `/generate?text=…`)
 - **The full stack, documented:** [`STACK.md`](STACK.md) — architecture,
   symbol bridge, quantum features, Render learners, diet, daily merge,
   Kaggle sweep, benchmarks, honest limits.
@@ -53,16 +53,19 @@ state is committed back here.
     weights. Generation is still honest gibberish with real word
     fragments: it has learned letter rhythms, not meaning. It cannot
     talk or code — yet. That is the daily work.
-  - **Daily Render→webpage merge** (`symbol-bridge/retrain_daily.py`):
-    Render weights cannot be averaged into the webpage brain
-    (ensembling hurt held-out accuracy), so Render's diet merges —
-    the webpage brain is retrained daily, bigger, on a rotating
-    48-book subset of Render's 600-title public-domain catalogue
-    (no-repeat shards; widened 2026-12-30), licence-clean feeds
-    and teacher dialogue plus Aegis and
-    Americo's literature (6.1M diet chars first run). Held-out books
-    top-1 44.2%, up from 43.1% (512-oscillator brain); held-out
-    dialogue 43.9%. See `symbol-bridge/RESULTS-daily-merge.txt`.
+  - **Continuous Render→webpage merge** (2026-12-30): the webpage
+    fetches both Render learners' live weights (`/weights`, int8)
+    every 60 seconds, runs those exact 8 brains in-browser, and
+    blends their scores with the embedded brain on every character
+    (z-scored, Render weight 0.30). Measured held-out books:
+    embedded 45.94% top-1, Render brains alone 37.63%, merged
+    **46.29%**; dialogue 43.01% → 43.18%. Generation reflects
+    current Render learning within a minute, all day; embedded-only
+    fallback if Render is unreachable. The embedded brain itself is
+    still retrained daily (17:22 SGT) on the licence-clean diet —
+    rotating 48-book subset of the 600-title public-domain
+    catalogue, feeds, teacher dialogue. See
+    `symbol-bridge/RESULTS-continuous-merge.txt`.
 - **Parallel reservoirs on Render** (`render/`): four brains learn four
   books in parallel, each in a different phase key, now with the same
   AERA Quantum qpair+qborn features (640-dim readout); prediction merges
