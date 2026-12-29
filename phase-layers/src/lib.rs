@@ -1,3 +1,5 @@
+// Copyright © 2026 Americo Simoes (OLYSSIPO / SimoesCTT). All rights reserved.
+// Phase Forge Source-Available Licence 1.0 — see LICENSE / COPYRIGHT.md. Not open source.
 use num_complex::Complex64;
 use ndarray::{Array2, Array1};
 use phase_core::PhaseTensor;
