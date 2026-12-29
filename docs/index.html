@@ -1,8 +1,8 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Phase Forge — AI without a warehouse of GPUs</title>
-<meta name="description" content="Phase Forge live stack monitor and higher-order phase readout. Real Render telemetry, no GPU.">
+<title>Phase Forge — A phase-based learning system for edge devices</title>
+<meta name="description" content="Phase Forge: a phase-based learning system for edge devices. Live stack monitor and higher-order phase readout.">
 <style>
 :root{--bg:#0b0e14;--card:#131926;--ink:#e8ecf4;--mut:#9aa7bd;--gold:#e3b341;--cyan:#4fd1c5;--red:#f26d6d}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 system-ui,sans-serif}
@@ -11,7 +11,6 @@ h1{font-size:clamp(30px,6vw,54px);line-height:1.05;margin:.2em 0}h1 span{color:v
 .lede{color:var(--mut);font-size:19px;max-width:760px}
 .grid{display:grid;grid-template-columns:1fr 1fr;gap:16px}@media(max-width:760px){.grid{grid-template-columns:1fr}}
 .card{background:var(--card);border:1px solid #26314a;border-radius:14px;padding:16px}
-canvas{width:100%;height:auto;display:block;background:#0d1220;border-radius:10px}
 label{display:block;color:var(--mut);font-size:13px;margin:10px 0 4px}
 select,textarea,input[type=range]{width:100%}textarea{background:#0d1220;color:var(--ink);border:1px solid #26314a;border-radius:8px;padding:8px}
 button{background:var(--gold);color:#141414;border:0;border-radius:9px;padding:10px 16px;font-weight:700;cursor:pointer;margin:6px 6px 0 0}
@@ -22,13 +21,11 @@ a{color:var(--cyan)}code{background:#0d1220;padding:2px 6px;border-radius:6px}
 .small{color:var(--mut);font-size:14px}.warn{border-left:4px solid var(--gold);padding-left:12px}
 </style></head><body><main>
 <p class="small">SIMOESCTT · OLYSSIPO · PURE RUST CORE · THIS PAGE IS A JAVASCRIPT PORT OF THE SAME MODEL</p>
-<h1>Phase Forge<br><span>AI without a warehouse of GPUs.</span></h1>
+<h1>Phase Forge<br><span>A phase-based learning system for edge devices.</span></h1>
 <p class="lede">Live stack monitor: real telemetry from the Phase Forge learners on Render 1 and Render 2, polled every 5 seconds. Brain reset, 30 December 2026: learned weights were cleared and training was restarted on the higher-order readout.</p>
 
 <section class="card"><h2>Live stack monitor</h2>
 <p class="small" id="stack-live">Connecting to Render 1 and Render 2 telemetry…</p>
-<canvas id="stack-graph" width="640" height="220" aria-label="Live steps and learning-rate graph" style="width:100%;background:#0d1220;border-radius:8px"></canvas>
-<p class="small">Graph: cumulative steps per host (cyan Render 1, gold Render 2) and combined steps/sec (green), sampled every 5 seconds in this browser session.</p>
 <p class="small" id="stack-meta">Merge sync: — · GitHub state: — · Merge retrain every 12 hours (05:22 and 17:22 SGT) · Kaggle scale sweep queued · Embedded brain reset 2026-12-30, flag 915</p>
 </section>
 
@@ -69,7 +66,7 @@ a{color:var(--cyan)}code{background:#0d1220;padding:2px 6px;border-radius:6px}
 <script>
 "use strict";
 // JS port of phase-ai-cpu PhaseReservoir (same equations, gamma table).
-window.__stackRate=null;window.__stackPrev=null;window.__stackHist=[];
+window.__stackRate=null;window.__stackPrev=null;
 async function pollStack(){
   try{
     const hs=['https://phase-forge.onrender.com/health','https://phase-forge-v4h3.onrender.com/health'];
@@ -103,11 +100,6 @@ async function pollStack(){
     const live=rs.filter(r=>r);
     set('r-total',live.length?live.reduce((a,r)=>a+r.steps,0).toLocaleString():'down');
     set('r-brains',live.length?live.reduce((a,r)=>a+r.reservoirs,0):'—');
-    window.__stackHist.push({t:now,s1:rs[0]?rs[0].steps:null,s2:rs[1]?rs[1].steps:null,rate:window.__stackRate,
-      books:rs.reduce((a,r)=>a+(r?r.books_read:0),0),feeds:rs.reduce((a,r)=>a+(r?r.feed_items_learned:0),0),
-      teacher:rs.reduce((a,r)=>a+(r?r.teacher_items_learned:0),0)});
-    if(window.__stackHist.length>240)window.__stackHist.shift();
-    drawStackGraph();
     const ms=document.getElementById('merge-status');
     document.getElementById('stack-meta').textContent=
       'Merge: '+(ms?ms.textContent:'—')+' · Merge retrain every 12 hours (05:22 and 17:22 SGT) · Kaggle scale sweep queued · Embedded brain reset 2026-12-30, flag 915';
@@ -116,21 +108,6 @@ async function pollStack(){
       'Render 1 (SimoesCTT): '+f(rs[0])+' | Render 2 (sudoavenzoar): '+f(rs[1])+
       ' | combined learning rate '+(window.__stackRate===null?'measuring…':window.__stackRate.toFixed(1)+' steps/sec')+' | polled '+new Date().toLocaleTimeString()+' SGT';
   }catch(e){}
-}
-function drawStackGraph(){
-  const c=document.getElementById('stack-graph');if(!c)return;const g=c.getContext('2d');
-  const H=window.__stackHist;g.clearRect(0,0,640,220);
-  if(H.length<2){g.fillStyle='#8b98b8';g.fillText('Collecting live samples…',12,20);return;}
-  const maxS=Math.max(...H.map(h=>Math.max(h.s1||0,h.s2||0)),1);
-  const maxR=Math.max(...H.map(h=>h.rate||0),1);
-  const line=(get,max,col)=>{g.strokeStyle=col;g.lineWidth=2;g.beginPath();
-    H.forEach((h,i)=>{const v=get(h);if(v===null)return;
-      const px=i/(H.length-1)*620+10,py=200-(v/max)*180;i?g.lineTo(px,py):g.moveTo(px,py);});g.stroke();};
-  line(h=>h.s1,maxS,'#4fd1c5');line(h=>h.s2,maxS,'#e3b341');line(h=>h.rate,maxR,'#7ee787');
-  const last=H[H.length-1];
-  g.fillStyle='#dbe4f5';g.font='13px sans-serif';
-  g.fillText('Render 1 steps '+(last.s1??'down')+' · Render 2 steps '+(last.s2??'down')+
-    ' · '+(last.rate===null?'rate measuring…':last.rate.toFixed(1)+' steps/sec')+' · books read '+last.books+' · feeds '+last.feeds+' · teacher '+last.teacher,12,16);
 }
 async function pollGithubState(){
   try{

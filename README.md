@@ -1,4 +1,4 @@
-# Phase Forge — AI without a warehouse of GPUs
+# Phase Forge — A phase-based learning system for edge devices
 
 **Copyright © 2026 Americo Simoes (OLYSSIPO / SimoesCTT). All rights reserved.** Source-available, not open source — see [`LICENSE`](LICENSE), [`LICENSING.md`](LICENSING.md) and [`COPYRIGHT.md`](COPYRIGHT.md).
 

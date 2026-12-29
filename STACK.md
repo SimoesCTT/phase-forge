@@ -1,6 +1,6 @@
 # Phase Forge — The Stack
 
-**Americo Simoes' own quantum phase AI. No warehouse of GPUs.**
+**Phase Forge: a phase-based learning system for edge devices.**
 
 This document describes the complete Phase Forge system as it runs
 today: what each part does, where it lives, how learning flows between
