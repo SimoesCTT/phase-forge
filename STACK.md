@@ -1,0 +1,384 @@
+# Phase Forge — The Stack
+
+**Americo Simoes' own quantum phase AI. No warehouse of GPUs.**
+
+This document describes the complete Phase Forge system as it runs
+today: what each part does, where it lives, how learning flows between
+the parts, what has been measured, and what the honest limits are.
+Updated 2026-12-29.
+
+- Live webpage brain: https://simoesctt.github.io/phase-forge/
+- Repository (home, memory, measuring instrument):
+  https://github.com/SimoesCTT/phase-forge
+- Render learner 1: https://phase-forge.onrender.com
+- Render learner 2: https://phase-forge-v4h3.onrender.com
+- Commercial licensing: amexsimoes@gmail.com (see `LICENSING.md`)
+
+Phase Forge is **not for sale** in any store. It was pulled from
+Payhip, itch.io and every other download store on 2026-12-29. This
+repository is its home.
+
+---
+
+## 1. The idea in one paragraph
+
+Conventional AI stores intelligence in billions of real-valued weights
+trained in warehouses of GPUs. A real brain works in phases:
+oscillations, synchrony, phase relationships. Phase Forge asks whether
+intelligence can live in **phase** instead of bits — a reservoir of
+coupled complex oscillators (`z = r e^{iθ}`) that ingest a stream,
+synchronise to it, and learn online on an ordinary CPU. There are no
+tokens: characters become phases. The reservoir does the mixing for
+free; only the readout "ears" (ridge weights) learn. GitHub is the
+memory, Render is the body, Kaggle is the weekly GPU burst, and the
+webpage is the public face.
+
+## 2. Architecture overview
+
+```
+                        ┌─────────────────────────────────────────┐
+                        │        GitHub repo (the memory)          │
+                        │  SimoesCTT/phase-forge                   │
+                        │  code · weights · state · heartbeat      │
+                        └──────▲──────────────▲──────────────▲─────┘
+                               │ commits      │ daily merge│ weekly
+                               │ state        │ retrain    │ sweep
+              ┌────────────────┴───┐  ┌───────┴────────┐  ┌──┴────────────┐
+              │ Render learner 1   │  │ Webpage brain  │  │ Kaggle GPU    │
+              │ 4 reservoirs       │  │ 640 oscillators│  │ 640/768/1024  │
+              │ books+feeds+teacher│  │ 403,270 weights│  │ reservoir     │
+              └────────▲───────────┘  │ in-browser JS  │  │ sweep         │
+                       │ cross-ping   └────────────────┘  └───────────────┘
+              ┌────────┴───────────┐
+              │ Render learner 2   │   Hourly GitHub Actions heartbeat
+              │ 4 reservoirs       │   ingests a live stream, learns,
+              │ books+feeds+teacher│   commits state back to the repo
+              └────────────────────┘
+```
+
+Eight parallel brains learn live on Render. Once a day their diet is
+merged into a bigger webpage brain. Once a week a Kaggle GPU sweep
+tests whether a bigger reservoir earns its place. Everything learned
+that matters is committed back to this repo.
+
+## 3. The symbol ↔ phase bridge (the language core)
+
+`symbol-bridge/` — pure Rust, std-only, CPU, no backprop.
+
+- Every character — and pair/trigram tokens — owns a phasor pattern
+  (a codebook of phase keys) injected into the reservoir. Token phase
+  is the **sum of symbol phases** (phase-sum tokens), which matched
+  hash tokens in accuracy and streams far faster.
+- Reservoir: **640 coupled complex oscillators** in the current
+  webpage brain (grown 128 → 256 → 384 → 512 → 640 as scaling kept
+  paying). Alpha 2, decay 0.75.
+- Features fed to the readout:
+  - the oscillator state `z`,
+  - **z² phase-doubled features** (the single biggest early jump),
+  - **AERA Quantum qpair+qborn features** (section 4).
+- Readout: ridge regression, closed form, threaded, trained on CPU.
+  It decodes phase state back into the next symbol. Pattern decode
+  agrees with the readout 97.6% of the time.
+- The trained readout embedded in the webpage is **403,270 int8
+  weights** (dim 5,761), computed in-browser by JavaScript. The whole
+  page is ~563 KB. Generation of 160 characters takes ~75 ms in Node
+  from the page's own JavaScript.
+- Tests: 7/7, including the phase-sum token test.
+
+There are no tokens in the transformer sense and no token-by-token
+grinding: characters become phases, the reservoir settles, the readout
+decodes.
+
+## 4. AERA Quantum features (qpair + qborn)
+
+Americo's own CTT Quantum Engine (AERA Quantum) is a classical
+statevector gate simulator — h/x/y/z/s/t/rx/ry/rz/cnot/swap, Bell
+states. It is phase-native and needs **no quantum hardware**. No
+quantum speedup is claimed.
+
+Four primitives were integrated behind flags and measured:
+
+| Primitive | What it is | Result |
+| :--- | :--- | :--- |
+| **qpair** | Tensor-product pair terms `z_i·z_j` and `z_i·conj(z_j)` for paired oscillators — phase sum/difference, entanglement-style coupling | Helped |
+| **qborn** | Born-rule probabilities `\|z\|²` | Helped |
+| **qhad** | Hadamard interference | Measured null, as linear theory predicts |
+| **qent** | Controlled-phase entangling coupling in the dynamics | Mixed; full combination slightly worse |
+
+Winner: **qpair+qborn**. Full confirmation on held-out Aegis text:
+validation 50.14% → **54.52%**, test 51.97% → **55.06% top-1,
+77.88% top-5** (+3.1 test points). That beats a 4-gram baseline
+(53.44%) and closes on a 5-gram (57.37%). See
+`symbol-bridge/RESULTS-quantum.txt`.
+
+## 5. The webpage brain
+
+`docs/index.html`, served at https://simoesctt.github.io/phase-forge/
+
+- Interactive signal demo plus symbol-bridge typing/generation demo.
+- Current brain: **640 oscillators, 403,270 int8 weights**, retrained
+  daily (section 8). JavaScript computes qpair+qborn in-browser.
+- Live counters fetch both Render `/health` endpoints: Render 1 steps,
+  Render 2 steps, eight parallel brains, combined steps, plus GitHub
+  heartbeat data.
+- Generation today is real words and dialogue shape amid gibberish —
+  e.g. "hello my friender had been to the search a canary a blocking…"
+  It is not talking yet. Repetitions ("and and and") are attractor
+  loops, normal at this stage.
+
+## 6. Render learners ×2 (the live body)
+
+`render/` — Python service on two free Render accounts, Singapore.
+
+- Learner 1: https://phase-forge.onrender.com
+- Learner 2: https://phase-forge-v4h3.onrender.com
+- Endpoints: `/`, `/health`, `/state`, `/predict?text=…`,
+  `/generate?text=…` (CORS open for the webpage counters).
+- Each learner runs **four reservoirs in parallel** (different phase
+  keys, merged mean readout), quantum qpair+qborn, 640-dim readout.
+  Eight brains total. Hostname-sharded so the two learners read
+  different books first.
+- Learner 1 commits weights/state to GitHub (`render/state.json`)
+  about every 15 minutes. Learner 2 has no GitHub token: it learns and
+  stays awake but does not commit. Only learner 1 writes memory.
+- Keepalive: a GitHub Actions workflow pings learner 1 every
+  10 minutes; the two learners cross-ping each other every 10 minutes,
+  so both stay awake on free tiers.
+- Free-tier honesty: 0.1 CPU each. `/generate` can time out under
+  learner load; `/health` and `/predict` respond. Diversity, not raw
+  speed, is what the parallelism buys (local benchmark: single brain
+  14.76% vs 4-brain ensemble 16.01% held-out at 5k steps).
+- A Render alignment bug (scoring before stepping the current symbol)
+  was found by measurement and fixed 2026-12-29; both learners run
+  the fixed code.
+
+## 7. The diet: books, feeds, crawlers, teacher
+
+Everything Phase Forge learns from is **licence-clean**. No pirated
+text, no stolen weights. Commercial corpora are replaced with
+licence-clean equivalents.
+
+**Books — 24 Project Gutenberg public-domain titles**, fetched by the
+learners themselves, boilerplate stripped, rotated across brains.
+Includes dialogue plays (*The Importance of Being Earnest*,
+*Pygmalion*, *Romeo and Juliet*) plus Austen, Brontë, Wilde, Wells,
+Twain, Alcott, Stevenson, Dickens and more. The daily merge also
+trains on Americo's own books (*The Secret Route*, *Lion of the Sea*,
+Salazar, Delgado in Portuguese, *Liburu Zaharra*, Hesiod compilation)
+and his Aegis docs/code. Manuscripts are learned from, never
+redistributed — only a manifest/builder is in the repo
+(`symbol-bridge/corpus/SOURCES.md`).
+
+**Feeds/crawlers — 14 licence-clean sources**, polled every
+30 minutes, **new items only**, deduped by hash (hashes persist in
+the committed state, so it never relearns the same feed on repeat):
+
+- NASA Science, NASA Technology, NIST News, NIST IT (US-government
+  public domain)
+- PLOS ONE, PLOS Computational Biology, eLife (CC BY)
+- Rust Blog, Stack Overflow rust/python/machine-learning tag feeds
+- Wikipedia featured/most-read/on-this-day (CC BY-SA, via Wikimedia)
+- CC-BY AI papers via OpenAlex licence filtering and Europe PMC
+  open-access `LICENSE:"cc by"` (arXiv excluded: robots-disallowed
+  API, mixed per-paper licences)
+- Americo's own Aegis, Phase Forge and UniC READMEs, relearned only
+  when changed
+
+`robots.txt` is checked and cached per host before every fetch;
+explicit disallow is honoured and recorded in `/state`. Per-poll
+character budgets and feed priority stop fresh items being starved on
+0.1 CPU.
+
+**Teacher / distillation** — text-level distillation: teacher words,
+not logits or weights.
+
+- Layer 1 (live, no key): every 10 minutes each learner streams
+  licence-clean dialogue from Hugging Face — **Dolly-15k**
+  (CC BY-SA-3.0) and **OpenAssistant oasst1** (Apache-2.0, English
+  human dialogue only) — formatted as `user:` / `assistant:` turns,
+  learned round-robin across the four brains. Offsets persist and
+  advance; the two learners read different rows.
+- Layer 2 (optional, not configured): a free OpenRouter model can
+  supply one short teaching dialogue per hour per learner if
+  `OPENROUTER_API_KEY` is set, capped under the free tier, with a
+  no-payment guard that refuses any non-`:free` model before a
+  request is made.
+- The teacher is deliberately **not** Finch and not any commercial
+  model's weights. It teaches conversation shape and vocabulary; it
+  does not by itself make Phase Forge talk.
+
+## 8. The daily merge (Render → webpage brain)
+
+`symbol-bridge/retrain_daily.py`, run daily at **17:22 SGT** by the
+`phase-forge-daily` scheduled job, fully autonomous.
+
+Render weights cannot be averaged into the webpage brain — measured:
+on three held-out Gutenberg books never trained on by either, webpage
+brain 43.13% top-1, Render ensemble 13.5%, webpage + 0.2×Render
+42.7%. Ensembling hurts. So the merge is a **diet merge**: retrain a
+bigger webpage brain on Render's full licence-clean diet.
+
+Each run it:
+
+1. Fetches both Render `/health` + `/state`, the 24 books, fresh feed
+   items, and teacher rows with day-advanced offsets.
+2. Trains the 640-oscillator brain (first run: 6,105,194 diet chars,
+   ~98,570 readout rows, 881 seconds).
+3. Regression-guards the embed: a >2-point held-out drop blocks
+   embedding the new brain.
+4. Writes `symbol-bridge/DAILY-REPORT.json` and pushes; the webpage
+   and both Renders pick up the new code/weights.
+
+First merge result (2026-12-29): held-out books **44.15% top-1**
+(*Northanger Abbey* 44.45%, *A Tale of Two Cities* 44.54%,
+*Oliver Twist* 43.47%) vs 43.13% for the previous 512 brain — +1.02
+points. Held-out teacher dialogue 43.86% top-1, 73.97% top-5. See
+`symbol-bridge/RESULTS-daily-merge.txt`.
+
+## 9. Kaggle weekly GPU sweep
+
+Approved 2026-12-29 instead of a third Render account. Kaggle is
+burst training, not a 24/7 learner — sessions die, there is no
+persistent server — so it does the one job GPU actually helps with:
+the big ridge solves and reservoir sweeps.
+
+- Weekly cron `phase-forge-kaggle-weekly`, Sundays ~03:24 SGT,
+  autonomous, no weekly taps.
+- Private GPU kernel `americosimoes/phase-forge-weekly-sweep` runs
+  the same measured daily-merge pipeline at reservoir sizes
+  **640 / 768 / 1024** (qpair+qborn, licence-clean diet) and writes
+  `sweep-results.json`.
+- Results only change the daily-merge reservoir size if held-out
+  accuracy actually improves. Numbers decide.
+- One-time setup: a Kaggle API token must exist on the runner
+  (`~/.kaggle/kaggle.json`). After that, zero taps.
+
+The live learners gain nothing from GPU — phases already run cheap.
+Kaggle buys faster scaling experiments: bigger reservoirs and more
+quantum pairings tested in hours instead of overnight CPU.
+
+## 10. GitHub heartbeat and memory
+
+- `.github/workflows/heartbeat.yml` runs **hourly**: ingests Singapore
+  hourly temperature from Open-Meteo, learns online, commits state
+  back to the repo. The repo remembers; the workflow beats.
+- Honest framing (Dev Garg's critique, accepted 2026-12-29): the
+  original second-half RMSE was computed over a shorter window than
+  persistence. Same-window reconstruction: model ~0.889 / ~0.903 vs
+  persistence 0.918 — still ahead, by a smaller margin. A rigorous
+  benchmark (identical timestamps, causal preprocessing, cold-start vs
+  persistent learning, unseen forward period, matched ESN) is the
+  agreed next evaluation step, proposed as an external TrialGate case
+  with protocol and findings shared before any public claim.
+- Singapore temperature is an easy, smooth series. The heartbeat
+  proves a living online-learning loop, not general intelligence.
+- Known blocker: the GitHub App integration lacks workflows
+  permission, so workflow-file edits (repo cleanup, keepalive updates)
+  are staged locally awaiting a token with workflow scope.
+
+## 11. Signal core (heritage, still measured)
+
+The original pure-Rust phase-domain prototype: 64-phasor reservoir,
+gamma/Riemann-zero-mapped frequencies, CPU single-thread, 10 seeds,
+normalised RMSE:
+
+- Mackey–Glass **0.0037** vs tanh echo-state network 0.0247
+- Lorenz-x **0.0160** vs 0.0447
+- NARMA-10 **0.4113** vs 0.5231
+- Synthetic anomaly detection 93.6% at 4.9% false-positive rate
+- ≈4.8 million steps/sec; oscillator state 1,024 bytes
+
+Workspace crates: `phase-core` (complex tensors), `phase-autodiff`
+(Wirtinger calculus), `phase-layers` (ModReLU), `phase-infer`
+(phase-locking-value inference), `phase-bridge` (telemetry),
+`phase-train`. Synthetic one-step tasks; no sensor/LLM/AGI claim.
+
+## 12. Benchmarks so far (held-out, next-character top-1)
+
+| Stage | Result |
+| :--- | :--- |
+| Bridge v1, 128 osc, Aegis held-out | 36.1% (trigram 41.8%) |
+| 512 osc + z² + tokens, Aegis | 51.97% / 76.62% top-5 |
+| + quantum qpair+qborn, Aegis | **55.06% / 77.88% top-5** (4-gram 53.44%, 5-gram 57.37%) |
+| Literature held-out 330k, pre-quantum | 43.97% / 76.89% (trigram 37.03%) |
+| Daily-merge 640 brain, held-out books | **44.15%** (was 43.13%) |
+| Daily-merge 640 brain, held-out dialogue | 43.86% / 73.97% top-5 |
+
+Scaling so far pays: 128 osc 36.2% validation → 256 → 384 → 512+z²+
+tokens 50.1% → +quantum 54.5%. Whether it keeps scaling or plateaus
+is the open question, decided daily against n-gram baselines, in the
+open, with honest numbers. Cross-domain transfer is weak
+(literature→Aegis 25.99%) and single-domain training can hurt other
+domains — measured, not hidden.
+
+## 13. How to run it
+
+```sh
+git clone https://github.com/SimoesCTT/phase-forge.git
+cd phase-forge
+cargo test --workspace --locked
+cd symbol-bridge && cargo test --release
+```
+
+Or just open the webpage and type to it:
+https://simoesctt.github.io/phase-forge/
+
+Check the live learners:
+
+```sh
+curl https://phase-forge.onrender.com/health
+curl https://phase-forge-v4h3.onrender.com/health
+curl "https://phase-forge.onrender.com/predict?text=hello%20my%20friend"
+```
+
+Daily retrain (what the 17:22 SGT job runs):
+
+```sh
+python3 symbol-bridge/retrain_daily.py
+```
+
+## 14. Licence
+
+Phase Forge Source-Available Licence 1.0 (strengthened 2026-12-29) —
+see `LICENSE` and `LICENSING.md`. Not open source, not MIT.
+Individual personal evaluation/research is open, including on Linux.
+Commercial use, AI training/deployment/distillation, redistribution,
+scraping/mirroring, app-store/model-hub listing, and
+Linux-distribution packaging (Fedora, Copr, openSUSE/OBS, Debian,
+Ubuntu, Arch/AUR) require prior written permission. Weights,
+codebooks, learned state and architecture are covered, not just code.
+Commercial use is quote-first via amexsimoes@gmail.com. A licence is a
+legal hook, not physical clone prevention — stated plainly.
+
+## 15. Honest limits
+
+- **It cannot talk yet.** Generation is word-fragment gibberish with
+  dialogue shape. Words may come in weeks if scaling holds; real chat
+  is the harder jump and no date is promised.
+- It is not an LLM, not AGI, not a code assistant. The model is tiny
+  next to billions of transformer weights.
+- AERA Quantum is classical simulation. No quantum hardware, no
+  quantum speedup.
+- Render free tier is 0.1 CPU per learner; generation there can time
+  out under load. The webpage brain is the fast face.
+- Only Render learner 1 commits state to GitHub; learner 2's learning
+  reaches the webpage through the shared diet, not its weights.
+- Reservoir/text limits and plateau risk are real. Benchmarks decide,
+  daily.
+
+## 16. Roadmap
+
+1. Words, then dialogue, then code — in that order.
+2. Quantum literature held-out run; multi-offset qpair pairings;
+   denser literature stride.
+3. Kaggle sweep verdict on 768/1024 oscillators.
+4. Rigorous heartbeat benchmark vs persistence, seasonal persistence
+   and a matched ESN (TrialGate protocol first, findings before
+   public claims).
+5. Later, only when the language core is ready: search, code runner
+   and memory as tools — search can become its teacher.
+
+---
+
+© Americo Simoes / OLYSSIPO. Phase Forge is Americo's flagship
+phase-AI project, maintained and reported daily.
