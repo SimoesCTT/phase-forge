@@ -18,8 +18,8 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 const ALPHABET: &[u8] = b" abcdefghijklmnopqrstuvwxyz0123456789.,;:!?'-()/\n\"_=#*+<>[]{}|&%$@\\`~^";
 const NSYM: usize = 70;
 const N: usize = 128;
-const DIM: usize = 12640; // z+qpair+qborn (=640) + QTRI/QQUAD/QQUINT 3*4*1000 sampled raw tuples
-const TUPLE_M: usize = 1000;
+const DIM: usize = 3640; // z+qpair+qborn (=640) + QTRI/QQUAD/QQUINT 3*4*250 sampled raw tuples (shrunk from 1000/order: dim 12640 saturated free-tier CPU, /health timed out)
+const TUPLE_M: usize = 250;
 /// Deterministic hash uniform in [0,1), identical in bridge/JS/Python.
 fn hash_uniform(seed: u32, a: usize, b: usize) -> f64 {
     let mut h: u32 = seed ^ (a as u32).wrapping_mul(0x9E3779B1)
@@ -554,13 +554,13 @@ fn learn_text(sh:&Shared,brain:usize,text:&str,label:&str,priority:bool)->usize{
     // chunked so HTTP/other brains interleave; chunk 201->21 and
     // sleep 20->100ms with the dim-12640 tuple readout: first live
     // deploy saturated 0.1 CPU and /health timed out / restarted.
-    for seg in ids.chunks(11){
+    for seg in ids.chunks(5){
         let _g=LEARN_LOCK.lock().unwrap();
         let mut b=sh.brains[brain].lock().unwrap();
         b.source=label.to_string();
         b.learn_ids(seg);
         drop(b);
-        std::thread::sleep(Duration::from_millis(100));
+        std::thread::sleep(Duration::from_millis(200));
     }
     if priority{sh.feed_active.fetch_sub(1,Ordering::SeqCst);}
     n
@@ -623,22 +623,40 @@ fn b64(data:&[u8])->String{
         o.push(if c.len()>2{T[n as usize&63] as char}else{'='});
     } o
 }
+fn json_f64(txt:&str,key:&str)->Option<f64>{
+    let pat=format!("\"{}\":",key);
+    let i=txt.find(&pat)?+pat.len();
+    let rest=txt[i..].trim_start();
+    let end=rest.find(|c:char|!(c.is_ascii_digit()||c=='.'||c=='-'||c=='e'||c=='E'||c=='+')).unwrap_or(rest.len());
+    rest[..end].parse().ok()
+}
+fn unb64(s:&str)->Vec<u8>{
+    let val=|c:u8|->u32{match c{b'A'..=b'Z'=>(c-b'A') as u32,b'a'..=b'z'=>(c-b'a'+26) as u32,
+        b'0'..=b'9'=>(c-b'0'+52) as u32,b'+'=>62,b'/'=>63,_=>0}};
+    let b=s.as_bytes(); let mut o=Vec::new();
+    for c in b.chunks(4){
+        if c.len()<2{break;}
+        let n=(val(c[0])<<18)|(val(c[1])<<12)|
+            if c.len()>2&&c[2]!=b'=' {val(c[2])<<6}else{0}|
+            if c.len()>3&&c[3]!=b'=' {val(c[3])}else{0};
+        o.push((n>>16) as u8);
+        if c.len()>2&&c[2]!=b'='{o.push((n>>8) as u8);}
+        if c.len()>3&&c[3]!=b'='{o.push(n as u8);}
+    } o
+}
 fn brain_state_json(b:&Brain,with_w:bool)->String{
     let acc=if b.steps>0{b.correct as f64/b.steps as f64}else{0.0};
     let mut s=format!("{{\"steps\":{},\"correct\":{},\"accuracy\":{:.4},\"book\":\"{}\",\"source\":\"{}\",\"offset\":{},\"commits\":{},\"book_id\":{},\"catalogue_idx\":{},\"seed\":{},\"updated_unix\":{},\"quantum\":\"qpair+qborn+qtri+qquad+qquint\",\"dim\":{},\"engine\":\"rust\"",
         b.steps,b.correct,acc,jesc(&b.book),jesc(&b.source),b.offset,b.commits,b.book_id,b.catalogue_idx,b.seed,now(),DIM);
     if with_w{
-        s.push_str(",\"W\":[");
-        for r in 0..NSYM{
-            if r>0{s.push(',');}
-            s.push('[');
-            for (i,v) in b.w[r*DIM..(r+1)*DIM].iter().enumerate(){
-                if i>0{s.push(',');}
-                s.push_str(&format!("{:.4}",v));
-            }
-            s.push(']');
-        }
-        s.push(']');
+        // int8+b64 (dim-3640 float text was ~2MB/brain and formatting
+        // it saturated free CPU); load_state reads W_b64 or legacy W.
+        let max=b.w.iter().fold(0.0f64,|a,&v|a.max(v.abs()));
+        let scale=if max>0.0{max/127.0}else{1.0};
+        let bytes:Vec<u8>=b.w.iter().map(|&v|{
+            let q=(v/scale).round().clamp(-127.0,127.0) as i8; q as u8
+        }).collect();
+        s.push_str(&format!(",\"w_scale\":{:.10},\"W_b64\":\"{}\"",scale,b64(&bytes)));
     }
     s.push_str(",\"note\":\"Phase Forge Render learner (Rust core): 128 phasors, AERA Quantum qpair+qborn+qtri+qquad+qquint, NLMS readout, licence-clean diet. GitHub is its memory.\"}");
     s
@@ -652,7 +670,13 @@ fn load_state(sh:&Shared){
     let chunks:Vec<&str>=brains_part.split("\"steps\"").collect();
     for (bi,chunk) in chunks.iter().skip(1).take(sh.brains.len()).enumerate(){
         let full=format!("\"steps\"{}",chunk);
-        let w=json_nums_after(&full,"W");
+        let w=match field_str(&full,"W_b64"){
+            Some(b64s)=>{
+                let scale=json_f64(&full,"w_scale").unwrap_or(1.0);
+                unb64(&b64s).iter().map(|&x|(x as i8) as f64*scale).collect::<Vec<f64>>()
+            }
+            None=>json_nums_after(&full,"W"),
+        };
         let mut b=sh.brains[bi].lock().unwrap();
         if w.len()>=NSYM*DIM{ b.w=w[..NSYM*DIM].to_vec(); }
         else if !w.is_empty(){ // migrate narrower readout (e.g. dim-640

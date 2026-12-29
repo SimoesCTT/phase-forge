@@ -76,7 +76,7 @@ a{color:var(--cyan)}code{background:#0d1220;padding:2px 6px;border-radius:6px}
 <div class="stat"><b id="hb-persist">—</b><span>persistence baseline (°C)</span></div>
 </div>
 <p class="small" id="hb-status">Loading heartbeat state…</p>
-<p>And two Render learners read literature in parallel — four brains each, quantum qpair+qborn features — kept awake by a GitHub ping every ten minutes. Render does the heavy lifting; GitHub remembers what it learns.</p>
+<p>And two Render learners read literature in parallel — four brains each, quantum qpair+qborn+triples+quadruples+quintuples readout (dim 3640, fresh brain reset 2026-12-30) — kept awake by a GitHub ping every ten minutes. Render does the heavy lifting; GitHub remembers what it learns.</p>
 <div class="stats">
 <div class="stat"><b id="r1-steps">—</b><span>Render 1 steps learned</span></div>
 <div class="stat"><b id="r2-steps">—</b><span>Render 2 steps learned</span></div>
@@ -89,14 +89,14 @@ a{color:var(--cyan)}code{background:#0d1220;padding:2px 6px;border-radius:6px}
 
 
 <section class="card" style="margin-top:16px"><h2>The symbol bridge: type to it</h2>
-<p>Symbols into phases, phases into symbols. Every character owns a phasor pattern — one phase per oscillator, from a deterministic hash. Typing injects each character's pattern — and its pair/trigram phase-sum token patterns (token phase = sum of symbol phases) — into a 640-oscillator reservoir with phase-doubled (z²) features plus AERA Quantum qpair+qborn features (tensor-product pair terms and Born-rule |z|² from Americo's CTT Quantum Engine, classical simulation); the rotating, decaying phasors carry the context, and a ridge readout retrained daily on 6.1 million characters — everything the Render learners ingest (24 Project Gutenberg books, licence-clean tech/science feeds, Dolly/OpenAssistant teacher dialogue) plus Americo's own books and Aegis text/code (CPU, no GPU, no backprop) — decodes the phase state back into the next character.</p>
+<p>Symbols into phases, phases into symbols. Every character owns a phasor pattern — one phase per oscillator, from a deterministic hash. Typing injects each character's pattern — and its pair/trigram phase-sum token patterns (token phase = sum of symbol phases) — into a 640-oscillator reservoir with phase-doubled (z²) features plus AERA Quantum qpair+qborn features (tensor-product pair terms and Born-rule |z|² from Americo's CTT Quantum Engine, classical simulation); the rotating, decaying phasors carry the context, and a ridge readout with sampled raw triples+quadruples+quintuples phase products (flag 915, dim 19041; combinations are not tokens — the continuous phase state superposes them implicitly and the readout measures macroscopic observables of it), retrained daily on the licence-clean diet (600-book Gutenberg catalogue rotation, tech/science feeds, Dolly/OpenAssistant teacher dialogue) plus Americo's own books and Aegis text/code (CPU, no GPU, no backprop). <b>Fresh brain reset 2026-12-30:</b> all learned weights/steps cleared on Americo's order and restarted on the new system; old-brain numbers (180M Render steps, 44.89% held-out, 46.29% merged) are historical, preserved in git history — decodes the phase state back into the next character.</p>
 <label for="bridge-in">Type here — it predicts the next character live</label>
 <textarea id="bridge-in" rows="3">aegis blocks </textarea>
 <p class="small">Next character, top 5: <b id="bridge-top" style="color:var(--gold)">…</b></p>
 <div><button id="bridge-gen">Generate 160 characters</button> <label class="small" style="margin-left:10px"><input type="checkbox" id="bridge-antiloop" checked> anti-loop decoding</label> <label class="small" style="margin-left:10px">seed <input id="bridge-seed" size="6" placeholder="random" style="width:70px"></label></div>
 <p class="small" id="bridge-out" style="white-space:pre-wrap"></p>
 <p class="small" id="merge-status">Continuous merge: syncing live Render brains…</p>
-<p class="small">Continuous Render→webpage merge (2026-12-30): this page fetches both Render learners' live weights (<code>/weights</code>, int8) every 60 seconds and runs those exact 8 brains locally in your browser, blending their scores with the embedded 640-oscillator ridge brain on every character (z-scored blend, Render weight 0.30 — measured on held-out books 2026-12-30: embedded alone 45.94% top-1, Render brains alone 37.63%, merged 46.29%; dialogue 43.01% → 43.18%). Webpage generation therefore reflects current Render learning within a minute, all day long. If Render is unreachable the page falls back to the embedded brain alone. The daily 17:22 SGT diet retrain still refreshes the embedded brain itself. Generation uses anti-loop decoding by default (2026-12-30): temperature 0.7 sampling over the top-8 blended scores with repetition penalties on recently used words and character trigrams, instead of near-greedy top-5 sampling that locked into attractor loops (“content in the content… said the said…”). Penalties strengthened later the same day (content words ×6.0 over the last 300 chars, character trigrams ×2.0 over the last 160, repeated-word prefixes penalised from 2 letters, consecutive spaces penalised) after loops still recurred. Measured on live weights over 4 prompts × 10 seeds: unique-word ratio 0.22 → 0.67 → 0.83, repeated words 78% → 33% → 17%, longest repeated word n-gram 6.8 → 1.7 → 0.2, space runs eliminated; stronger trigram penalties (×2.5–3) cut repetition further but mangled words, so ×2.0 is the shipped balance. Decoding affects generation only; held-out next-character accuracy is unchanged, and the top-5 display still shows raw blended scores. Untick anti-loop for the old near-greedy decoding; enter a seed for reproducible generation.</p>
+<p class="small">Continuous Render→webpage merge (2026-12-30): this page fetches both Render learners' live weights (<code>/weights</code>, int8) every 60 seconds and runs those exact 8 brains locally in your browser, blending their scores with the embedded 640-oscillator flag-915 ridge brain on every character (z-scored blend, Render weight 0.30; pre-reset merged measurement 46.29% held-out is historical — fresh brain measurement follows the first daily retrain). Webpage generation therefore reflects current Render learning within a minute, all day long. If Render is unreachable the page falls back to the embedded brain alone. The daily 17:22 SGT diet retrain still refreshes the embedded brain itself. Generation uses anti-loop decoding by default (2026-12-30): temperature 0.7 sampling over the top-8 blended scores with repetition penalties on recently used words and character trigrams, instead of near-greedy top-5 sampling that locked into attractor loops (“content in the content… said the said…”). Penalties strengthened later the same day (content words ×6.0 over the last 300 chars, character trigrams ×2.0 over the last 160, repeated-word prefixes penalised from 2 letters, consecutive spaces penalised) after loops still recurred. Measured on live weights over 4 prompts × 10 seeds: unique-word ratio 0.22 → 0.67 → 0.83, repeated words 78% → 33% → 17%, longest repeated word n-gram 6.8 → 1.7 → 0.2, space runs eliminated; stronger trigram penalties (×2.5–3) cut repetition further but mangled words, so ×2.0 is the shipped balance. Decoding affects generation only; held-out next-character accuracy is unchanged, and the top-5 display still shows raw blended scores. Untick anti-loop for the old near-greedy decoding; enter a seed for reproducible generation.</p>
 </section>
 
 <section class="card" style="margin-top:16px"><h2>How it learns</h2>
@@ -430,8 +430,8 @@ const BRIDGE = {"alphabet": " abcdefghijklmnopqrstuvwxyz0123456789.,;:!?'-()/\n\
       // QTRI/QQUAD/QQUINT sampled raw tuples (identical maths/order
       // to the Rust learner; orders present inferred from payload dim
       // so 640/4640 payloads during redeploy still score correctly).
-      if (dim > 640){ const M = 1000; let base0 = 640;
-        const orders = dim >= 12640 ? [3,4,5] : [3];
+      if (dim > 640){ const M = dim >= 3640 ? 250 : 1000; let base0 = 640;
+        const orders = dim >= 3640 ? [3,4,5] : [3];
         for (const ord of orders){
           for (let t = 0; t < M; t++){ let ar=1, ai=0, br=1, bi=0;
             for (let k = 0; k < ord; k++){ const i = tupleIndex(t,k,ord,N2);
@@ -477,10 +477,10 @@ const BRIDGE = {"alphabet": " abcdefghijklmnopqrstuvwxyz0123456789.,;:!?'-()/\n\
         ' Render brains (' + mergeHosts + '/2 hosts) · ' +
         mergeSteps.toLocaleString() + ' live steps merged · last sync ' +
         mergeSync.toLocaleTimeString() + ' · blend weight ' + MERGE_W +
-        ' · embedded brain trained ' + embDate + ' (held-out books 44.89%).';
+        ' · embedded brain fresh reset 2026-12-30, flag 915 triples+quads+quints.';
     } else {
       el.textContent = 'Continuous merge: Render unreachable — embedded brain alone ' +
-        '(trained ' + embDate + ', held-out books 44.89%). Retrying every 60s.';
+        '(fresh reset 2026-12-30, flag 915). Retrying every 60s.';
     }
   }
   async function syncRender(){

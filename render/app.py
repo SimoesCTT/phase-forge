@@ -427,7 +427,7 @@ THETA = [math.exp(_lo + i / (N - 1) * (_hi - _lo)) for i in range(N)]
 COS_T = [math.cos(t) for t in THETA]; SIN_T = [math.sin(t) for t in THETA]
 DECAY = [min(0.995, max(0.5, 1.0 - DECAY_SCALE * t)) for t in THETA]
 GC, GS = 0.73736887808, 0.67549029426  # golden angle
-DIM = 2 * N + 2 * N + N + 12000  # z+qpair+qborn (=640) + QTRI/QQUAD/QQUINT 3*4*1000 = 12640
+DIM = 2 * N + 2 * N + N + 3000  # z+qpair+qborn (=640) + QTRI/QQUAD/QQUINT 3*4*250 = 3640
 def _hash_uniform(seed, a, b):
     h = (seed ^ ((a * 0x9E3779B1) & 0xFFFFFFFF) ^ ((b * 0x85EBCA6B) & 0xFFFFFFFF)) & 0xFFFFFFFF
     h ^= h >> 15; h = (h * 0x2C1B3C6D) & 0xFFFFFFFF
@@ -441,7 +441,7 @@ def _tuple_index(t, k, ord_, n):
         if idx == int(_hash_uniform(seed, t, kk) * n) % n:
             idx = (idx + 1 + k) % n
     return idx
-TUPLES = [[tuple(_tuple_index(t, k, ord_, N) for k in range(ord_)) for t in range(1000)] for ord_ in (3, 4, 5)]
+TUPLES = [[tuple(_tuple_index(t, k, ord_, N) for k in range(ord_)) for t in range(250)] for ord_ in (3, 4, 5)]
 
 def sym_id(c):
     i = ALPHABET.find(c.lower())
