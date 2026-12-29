@@ -154,8 +154,8 @@ impl Brain {
         }
         self.steps+=1;
     }
-    fn learn_ids(&mut self, ids:&[usize]) {
-        for k in 0..ids.len().saturating_sub(1) { self.learn_char(ids[k],ids[k+1]); }
+    fn learn_ids(&mut self, ids:&[u8]) {
+        for k in 0..ids.len().saturating_sub(1) { self.learn_char(ids[k] as usize,ids[k+1] as usize); }
     }
 }
 
@@ -189,7 +189,9 @@ fn jesc(s:&str)->String{
     o
 }
 // --- HTTPS via curl, fallback python3 urllib (std Rust has no TLS) ---
+static FETCH_LOCK: Mutex<()> = Mutex::new(());
 fn run_fetch(url:&str, post:Option<&str>, headers:&[String]) -> Option<String> {
+    let _guard = FETCH_LOCK.lock().unwrap(); // serialize HTTPS subprocesses: free-tier memory
     let mut cmd=Command::new("curl");
     cmd.args(["-sL","--max-time","60","-A",
         "phase-forge-render (licence-clean learner; +https://simoesctt.github.io/phase-forge/)"]);
@@ -260,7 +262,7 @@ fn fetch_book(sh:&Shared,gid:u32)->Result<String,String>{
     Ok(t)
 }
 fn learn_text(sh:&Shared,brain:usize,text:&str,label:&str,priority:bool)->usize{
-    let ids:Vec<usize>=text.bytes().map(sym_id).collect();
+    let ids:Vec<u8>=text.bytes().map(|c|sym_id(c) as u8).collect();
     if priority{sh.feed_active.fetch_add(1,Ordering::SeqCst);}
     let n=ids.len().saturating_sub(1);
     // chunked so HTTP/other brains interleave; Rust chunks are big
@@ -606,7 +608,7 @@ fn teacher_learner(sh:Arc<Shared>){
     let mut turn=shift(); let mut last_live=0u64;
     loop{
         let mut budget=env_u64("TEACHER_CHAR_BUDGET",45000) as i64; // Rust: 10x
-        let rows=env_u64("TEACHER_ROWS",60) as usize; // Rust: 10x rows/cycle
+        let rows=env_u64("TEACHER_ROWS",20) as usize; // Rust: 10x rows/cycle
         let mut texts:Vec<(String,String)>=Vec::new();
         let off=*sh.t_dolly.lock().unwrap();
         match hf_rows(&sh,"databricks/databricks-dolly-15k",off,rows){
@@ -681,7 +683,7 @@ fn book_learner(sh:Arc<Shared>,bi:usize){
             Ok(t)=>t, Err(e)=>{println!("fetch failed {} {}",title,e);
                 std::thread::sleep(Duration::from_secs(60));continue;}
         };
-        let ids:Vec<usize>=text.bytes().map(sym_id).collect();
+        let ids:Vec<u8>=text.bytes().map(|c|sym_id(c) as u8).collect();
         let mut pos={let mut b=sh.brains[bi].lock().unwrap();
             b.book=title.to_string(); b.source=format!("book:{}",title);
             if b.offset>0 && ids.len()>chunk+2{b.offset%(ids.len()-chunk-1)}else{0}};
@@ -816,7 +818,7 @@ fn handle(sh:&Shared,req:&str)->(u16,&'static str,String){
 fn bench(n:usize){
     let mut b=Brain::new(0);
     let text=b"the quick brown fox jumps over the lazy dog. hello my friend, how are you today? ";
-    let ids:Vec<usize>=(0..n).map(|i|sym_id(text[i%text.len()])).collect();
+    let ids:Vec<u8>=(0..n).map(|i|sym_id(text[i%text.len()]) as u8).collect();
     let t=std::time::Instant::now();
     b.learn_ids(&ids);
     let el=t.elapsed().as_secs_f64();
