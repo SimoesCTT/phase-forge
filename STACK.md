@@ -486,3 +486,21 @@ Render + GitHub state (old brain preserved in git history),
 tuple features scaled by order (0.25/0.125/0.0625) in learner,
 Python fallback and JS mirror, duty cycle cut, embedded brain
 retrained fresh on the diet at flag 915. Full table, condition numbers and limits:
+
+## Semantics and persistence (2026-12-30)
+
+Semantic cloze measurement remains in the stack: multi-horizon
+readout (horizons +1..+8) with wordweight x10 auxiliary training,
+scored as 4-choice cloze on held-out books never trained on. The
+12-hourly merge retrain (`symbol-bridge/retrain_daily.py`) records it
+under `semantics_cloze` in `DAILY-REPORT.json`; the Kaggle daily
+kernel runs the same horizon/wordweight auxiliary on GPU. It is a
+measurement auxiliary: the production readout changes only if a
+variant wins both semantic cloze and character held-out accuracy.
+
+Persistence: each Render learner commits its own state file to GitHub
+every 15 minutes (Render 1 `render/state.json`, Render 2
+`render/state2.json`) and reloads it on boot, so total steps learned
+carry forward across redeploys. The Render build filter includes only
+`render/**` and `render.yaml`; website and documentation commits do
+not redeploy the learners.
