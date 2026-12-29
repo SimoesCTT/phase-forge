@@ -11,11 +11,8 @@ Americo's design (2026-12-29): Render runs it, GitHub remembers it.
   service commits its learned state to `render/state.json` (needs the
   `GITHUB_TOKEN` secret set in the Render dashboard; never in code).
   On wake it reloads that state and resumes where it left off.
-- **GitHub Actions heartbeat** (hourly): the always-on fallback learner,
-  because Render free web services sleep after ~15 minutes without traffic
-  and wake in about a minute. Free tier: 750 instance-hours/month shared
-  across the workspace, 0.1 CPU / 512 MB. Background workers and cron
-  jobs have no free plan, so a free web service + Actions is the design.
+- Free tier: 750 instance-hours/month per account, 0.1 CPU / 512 MB.
+  Render 1 (SimoesCTT) commits state; Render 2 (sudoavenzoar) does not.
 
 Honest scope: next-character prediction on literature. It is learning
 letter/word rhythms, not meaning; it cannot talk or code yet. Daily

@@ -67,24 +67,15 @@ a{color:var(--cyan)}code{background:#0d1220;padding:2px 6px;border-radius:6px}
 <canvas id="wave" width="1000" height="260" aria-label="Waveform: input versus prediction"></canvas>
 <p class="small"><span style="color:var(--cyan)">— input</span> &nbsp; <span style="color:var(--gold)">— one-step-ahead prediction</span></p></section>
 
-<section class="card" style="margin-top:16px"><h2>Its heartbeat: alive in GitHub</h2>
-<p>Phase Forge does not only learn in your browser. Every hour a GitHub Actions workflow — free CPU, no server, no GPU warehouse — fetches Singapore's hourly temperature stream from Open-Meteo, runs the same 64-phasor reservoir, learns online, and commits its updated brain back into the repository. The repo is its memory; the workflow is its heartbeat.</p>
+<section class="card" style="margin-top:16px"><h2>Fresh brain, live: triples + quadruples + quintuples</h2>
+<p><b>Fresh brain reset 2026-12-30</b> on Americo's order: all learned weights and steps cleared, restarted on the new system. Two Render learners on two separate accounts read literature in parallel — four brains each, readout dim 3640 (z + qpair + qborn + 250 sampled raw triples + 250 quadruples + 250 quintuples as phase products). Combinations are not tokens: the continuous phase state superposes them implicitly; the readout measures macroscopic observables of it. Render 1 (SimoesCTT account) commits state to GitHub; Render 2 (sudoavenzoar account) learns in parallel. GitHub is the memory.</p>
 <div class="stats">
-<div class="stat"><b id="hb-runs">—</b><span>heartbeat runs</span></div>
-<div class="stat"><b id="hb-steps">—</b><span>total steps learned in GitHub</span></div>
-<div class="stat"><b id="hb-rmse">—</b><span>last RMSE, second half (°C)</span></div>
-<div class="stat"><b id="hb-persist">—</b><span>persistence baseline (°C)</span></div>
+<div class="stat"><b id="r1-steps">—</b><span>Render 1 fresh steps (SimoesCTT)</span></div>
+<div class="stat"><b id="r2-steps">—</b><span>Render 2 fresh steps (sudoavenzoar)</span></div>
+<div class="stat"><b id="r-brains">8</b><span>parallel brains (both Renders)</span></div>
+<div class="stat"><b id="r-total">—</b><span>combined fresh Render steps</span></div>
 </div>
-<p class="small" id="hb-status">Loading heartbeat state…</p>
-<p>And two Render learners read literature in parallel — four brains each, quantum qpair+qborn+triples+quadruples+quintuples readout (dim 3640, fresh brain reset 2026-12-30) — kept awake by a GitHub ping every ten minutes. Render does the heavy lifting; GitHub remembers what it learns.</p>
-<div class="stats">
-<div class="stat"><b id="r1-steps">—</b><span>Render 1 steps learned</span></div>
-<div class="stat"><b id="r2-steps">—</b><span>Render 2 steps learned</span></div>
-<div class="stat"><b id="r-brains">—</b><span>parallel brains (both Renders)</span></div>
-<div class="stat"><b id="r-total">—</b><span>combined Render steps</span></div>
-</div>
-<p class="small" id="r-status">Loading Render learners…</p>
-<p class="small">Honest limit: one-step weather prediction is an easy task. The heartbeat proves the living loop — ingest, learn, remember, repeat, for almost zero rent — not intelligence. <a href="https://github.com/SimoesCTT/phase-forge/actions/workflows/heartbeat.yml">Watch it beat</a> · <a href="https://github.com/SimoesCTT/phase-forge/blob/main/heartbeat/state.json">Its brain (state.json)</a> · <a href="https://github.com/SimoesCTT/phase-forge/blob/main/heartbeat/history.csv">Learning history</a></p>
+<p class="small" id="r-status">Loading fresh Render learners (dim 3640, qpair+qborn+qtri+qquad+qquint, reset 2026-12-30)…</p>
 </section>
 
 
@@ -198,36 +189,35 @@ document.getElementById('coup').oninput=e=>{coupling=parseFloat(e.target.value);
 document.getElementById('noise').oninput=e=>{document.getElementById('noisev').textContent=parseFloat(e.target.value).toFixed(2);};
 document.getElementById('source').onchange=()=>{feedIdx=0;errAcc=0;errN=0;};
 loop();
-// heartbeat state, written by GitHub Actions into this same folder
-fetch('heartbeat.json').then(r=>r.json()).then(s=>{
-  document.getElementById('hb-runs').textContent=s.runs;
-  document.getElementById('hb-steps').textContent=s.steps_total.toLocaleString();
-  document.getElementById('hb-rmse').textContent=s.rmse_second_half_c.toFixed(3);
-  document.getElementById('hb-persist').textContent=s.rmse_persistence_c.toFixed(3);
-  document.getElementById('hb-status').textContent=
-    'Last beat '+new Date(s.updated_unix*1000).toLocaleString()+
-    ' · source '+s.source+' · '+s.stream_points+' points ingested · first-half RMSE '+
-    s.rmse_first_half_c.toFixed(3)+' °C improving to '+s.rmse_second_half_c.toFixed(3)+' °C as it learns.';
-}).catch(()=>{document.getElementById('hb-status').textContent='Heartbeat state not published yet.';});
-// both Render learners, live
+// both Render learners, live — separate accounts, fetched separately:
+// Render 1 phase-forge.onrender.com (SimoesCTT, commits state to GitHub)
+// Render 2 phase-forge-v4h3.onrender.com (sudoavenzoar, no token)
 (function(){
-  var hosts=[['r1-steps','https://phase-forge.onrender.com/health'],['r2-steps','https://phase-forge-v4h3.onrender.com/health']];
+  var hosts=[['r1-steps','Render 1 (SimoesCTT)','https://phase-forge.onrender.com/health'],
+             ['r2-steps','Render 2 (sudoavenzoar)','https://phase-forge-v4h3.onrender.com/health']];
   var got={};
   function show(){
     var vals=hosts.map(function(h){return got[h[0]];});
-    if(vals.every(function(v){return v;})){
-      document.getElementById('r-brains').textContent=vals.reduce(function(a,v){return a+v.reservoirs;},0);
-      document.getElementById('r-total').textContent=vals.reduce(function(a,v){return a+v.steps;},0).toLocaleString();
-      document.getElementById('r-status').textContent='Both Render learners awake · quantum '+vals[0].quantum+' · reading '+vals[0].books.join(', ')+'.';
+    var live=vals.filter(function(v){return v;});
+    if(live.length){
+      document.getElementById('r-brains').textContent=live.reduce(function(a,v){return a+v.reservoirs;},0);
+      document.getElementById('r-total').textContent=live.reduce(function(a,v){return a+v.steps;},0).toLocaleString();
+      document.getElementById('r-status').textContent=
+        live.length+'/2 Render learners awake · fresh brain reset 2026-12-30 · dim '+
+        live.map(function(v){return v.dim;}).join('/')+' · quantum '+live[0].quantum+
+        ' · triples+quadruples+quintuples readout · reading '+live[0].books.join(', ')+'.';
     }
   }
-  hosts.forEach(function(h){
-    fetch(h[1]).then(function(r){return r.json();}).then(function(v){
-      got[h[0]]=v;
-      document.getElementById(h[0]).textContent=v.steps.toLocaleString();
-      show();
-    }).catch(function(){document.getElementById(h[0]).textContent='asleep';});
-  });
+  function poll(){
+    hosts.forEach(function(h){
+      fetch(h[2]).then(function(r){return r.json();}).then(function(v){
+        got[h[0]]=v;
+        document.getElementById(h[0]).textContent=v.steps.toLocaleString();
+        show();
+      }).catch(function(){ if(!got[h[0]]) document.getElementById(h[0]).textContent='waking…'; });
+    });
+  }
+  poll(); setInterval(poll,30000);
 })();
 
 // ---- Symbol bridge: symbols <-> phases (JS port of symbol-bridge Rust) ----

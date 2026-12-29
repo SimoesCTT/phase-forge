@@ -24,7 +24,7 @@ oscillations, synchrony, phase relationships. Phase Forge asks whether
 intelligence can live in **phase** instead of bits — a reservoir of
 coupled complex oscillators (`z = r e^{iθ}`) that ingest a stream,
 synchronise to it, and learn online on an ordinary CPU. No GPU, no
-giant training run, almost no rent: GitHub Actions is its heartbeat,
+giant training run, almost no rent: GitHub is its memory,
 Render (free tier) is its body, and this repo is its memory — learned
 state is committed back here.
 
@@ -79,9 +79,6 @@ quads 25.83%, quints unmeasured; see STACK.md §18).
   their readouts. Render does the lifting, GitHub keeps what was learned
   (`render/state.json`, committed by the service itself). A keepalive
   workflow pings it every 10 minutes.
-- **GitHub heartbeat** (`heartbeat/`): an hourly GitHub Actions workflow
-  ingests a live stream, learns online, and commits its updated brain
-  back into this repository. The repo remembers; the workflow beats.
 - **Signal core:** 64-phasor reservoir, gamma/Riemann-zero-mapped
   frequencies, measured CPU single-thread (10 seeds, normalised RMSE):
   Mackey–Glass **0.0037** vs tanh echo-state network 0.0247; Lorenz-x
@@ -113,7 +110,6 @@ from the old store listing, and it is not for sale in any store.
 | **`phase-train`** | Training loops on historical data |
 | **`symbol-bridge/`** | Symbols ↔ phases language bridge (the flagship path) |
 | **`render/`** | Parallel literature-learning service |
-| **`heartbeat/`** | Hourly GitHub Actions learning loop |
 
 ## Run it
 

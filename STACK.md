@@ -48,7 +48,7 @@ webpage is the public face.
                         ┌─────────────────────────────────────────┐
                         │        GitHub repo (the memory)          │
                         │  SimoesCTT/phase-forge                   │
-                        │  code · weights · state · heartbeat      │
+                        │  code · weights · state      │
                         └──────▲──────────────▲──────────────▲─────┘
                                │ commits      │ continuous merge│ weekly
                                │ state        │ retrain    │ sweep
@@ -59,7 +59,7 @@ webpage is the public face.
               └────────▲───────────┘  │ in-browser JS  │  │ sweep         │
                        │ cross-ping   └────────────────┘  └───────────────┘
               ┌────────┴───────────┐
-              │ Render learner 2   │   Hourly GitHub Actions heartbeat
+              │ Render learner 2   │   (weather heartbeat removed)
               │ 4 reservoirs       │   ingests a live stream, learns,
               │ books+feeds+teacher│   commits state back to the repo
               └────────────────────┘
@@ -320,24 +320,19 @@ The live learners gain nothing from GPU — phases already run cheap.
 Kaggle buys faster scaling experiments: bigger reservoirs and more
 quantum pairings tested in hours instead of overnight CPU.
 
-## 10. GitHub heartbeat and memory
+## 10. GitHub memory (weather heartbeat removed 2026-12-30)
 
-- `.github/workflows/heartbeat.yml` runs **hourly**: ingests Singapore
-  hourly temperature from Open-Meteo, learns online, commits state
-  back to the repo. The repo remembers; the workflow beats.
-- Honest framing (Dev Garg's critique, accepted 2026-12-29): the
-  original second-half RMSE was computed over a shorter window than
-  persistence. Same-window reconstruction: model ~0.889 / ~0.903 vs
-  persistence 0.918 — still ahead, by a smaller margin. A rigorous
-  benchmark (identical timestamps, causal preprocessing, cold-start vs
-  persistent learning, unseen forward period, matched ESN) is the
-  agreed next evaluation step, proposed as an external TrialGate case
-  with protocol and findings shared before any public claim.
-- Singapore temperature is an easy, smooth series. The heartbeat
-  proves a living online-learning loop, not general intelligence.
-- Known blocker: the GitHub App integration lacks workflows
-  permission, so workflow-file edits (repo cleanup, keepalive updates)
-  are staged locally awaiting a token with workflow scope.
+- Removed on Americo's order: the Singapore-weather heartbeat
+  workflow/code/state are deleted from repo head (history only).
+  Workflow-file deletion may be blocked by token scope; if
+  `.github/workflows/heartbeat.yml` remains, it is inert without
+  `heartbeat/` code and must be deleted by a workflow-scoped token.
+- GitHub remains the memory: Render 1 (SimoesCTT account) commits
+  learner state to `render/state.json`; Render 2 (sudoavenzoar
+  account, no token) learns in parallel and does not commit.
+- Fresh brain reset 2026-12-30: state/weights/steps cleared,
+  triples+quadruples+quintuples readout (Render dim 3640 at
+  250 sampled tuples/order for free-tier CPU; embedded flag 915).
 
 ## 11. Signal core (heritage, still measured)
 
