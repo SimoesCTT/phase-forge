@@ -496,6 +496,266 @@ fn b64(data: &[u8]) -> String {
     out
 }
 
+// ---- Semantic cloze evaluation (2026-12-29, Grok: "semantics is
+// the next test") ----
+// Next-char accuracy measures rhythm; this measures whether the
+// phase state knows WHICH word belongs. Held-out books only
+// (corpus/heldout/*, never in any diet): take a content word in
+// context, offer the true word plus 3 distractors matched on length
+// (+-1) and training-corpus frequency (log-freq within 0.6, one
+// suffix-matched where possible), score each candidate word
+// char-by-char as total log-softmax (T=0.2) of readout scores,
+// including the trailing space. Chance = 25%. Baselines: word
+// frequency alone, and a char n-gram (context 4, backoff) trained
+// on the same literature-train text. Validation book (tale) picks
+// the configuration; test books (northanger, oliver) confirm.
+pub struct Cloze { pub context: Vec<usize>, pub word: String, pub cands: Vec<String> }
+const STOP: &[&str] = &["that","with","from","this","have","were","been","will","would","there","their","which","when","what","your","than","then","them","into","upon","over","such","only","also","more","most","some","very","much","many","well","just","like","make","made","time","know","take","come","came","said","says","look","went","back","down","even","still","being","about","after","before","under","again","where","while","through","should","could","other","those","these","himself","herself","itself","myself","yourself","little","great","first","every","never","always","often","once","twice","here","there","away","upon","onto","among","against","without","within","towards","toward","across","behind","beyond","except","however","therefore","indeed","perhaps","almost","quite","rather","enough","together","him","her","his","she","they","them","you","your","our","their","its","was","are","had","has","not","but","all","any","can","one","two","out","who","how","now","old","new","day","man","men","way","thing","things"];
+fn word_freq(text: &str) -> HashMap<String, u32> {
+    let mut m: HashMap<String, u32> = HashMap::new();
+    let mut cur = String::new();
+    for c in text.chars().chain(std::iter::once(' ')) {
+        if c.is_ascii_alphabetic() { cur.push(c.to_ascii_lowercase()); }
+        else { if (4..=10).contains(&cur.len()) { *m.entry(cur.clone()).or_insert(0) += 1; } cur.clear(); }
+    }
+    m
+}
+fn hash_str(s: &str) -> u64 { let mut h = 0xcbf29ce484222325u64; for b in s.bytes() { h ^= b as u64; h = h.wrapping_mul(0x100000001b3); } h }
+pub fn build_cloze(book: &str, text: &str, freq: &HashMap<String, u32>, target_n: usize) -> Vec<Cloze> {
+    let lower: Vec<char> = text.chars().map(|c| c.to_ascii_lowercase()).collect();
+    let mut pool: Vec<(&String, u32)> = freq.iter().filter(|(_, &f)| f >= 30).map(|(w, &f)| (w, f)).collect();
+    pool.sort();
+    // eligible word positions
+    let mut spots: Vec<(usize, String)> = Vec::new();
+    let mut i = 0usize;
+    while i < lower.len() {
+        if lower[i].is_ascii_alphabetic() {
+            let s = i; while i < lower.len() && lower[i].is_ascii_alphabetic() { i += 1; }
+            let w: String = lower[s..i].iter().collect();
+            if (4..=10).contains(&w.len()) && s > 200 && lower[s - 1] == ' '
+                && !STOP.contains(&w.as_str()) && freq.get(&w).copied().unwrap_or(0) >= 30 {
+                spots.push((s, w));
+            }
+        } else { i += 1; }
+    }
+    if spots.is_empty() { return vec![]; }
+    let stride = (spots.len() / target_n.max(1)).max(1);
+    let mut items = Vec::new();
+    for (k, (s, w)) in spots.iter().step_by(stride).enumerate() {
+        if items.len() >= target_n { break; }
+        let ctx: String = lower[s.saturating_sub(200)..*s].iter().collect();
+        let lf = (freq[w] as f64).ln();
+        let mut elig: Vec<&String> = pool.iter()
+            .filter(|(c, f)| *c != w && c.len().abs_diff(w.len()) <= 1
+                && (( *f as f64).ln() - lf).abs() <= 0.6 && !ctx.contains(c.as_str()))
+            .map(|(c, _)| *c).collect();
+        elig.sort_by_key(|c| hash_str(&format!("{}:{}:{}:{}", book, k, w, c)));
+        let mut cands = vec![w.clone()];
+        // one suffix-matched (same last two letters) if available
+        if let Some(c) = elig.iter().find(|c| c.ends_with(&w[w.len()-2..])) { cands.push((*c).clone()); }
+        for c in &elig { if cands.len() >= 4 { break; } if !cands.contains(c) { cands.push((*c).clone()); } }
+        if cands.len() == 4 {
+            items.push(Cloze { context: ctx.chars().map(sym_id).collect(), word: w.clone(), cands });
+        }
+    }
+    items
+}
+fn log_softmax(scores: &[f64], temp: f64, sym: usize) -> f64 {
+    let mx = scores.iter().cloned().fold(f64::MIN, f64::max);
+    let z: f64 = scores.iter().map(|s| ((s - mx) / temp).exp()).sum();
+    (scores[sym] - mx) / temp - z.ln()
+}
+pub fn cloze_accuracy(cfg: Cfg, ro: &Readout, items: &[Cloze]) -> Vec<(String, f64)> {
+    // Per candidate, per character: full readout score vector.
+    // Report several scorings of the SAME predictions so temperature
+    // calibration is measured, not assumed. Primary (predeclared):
+    // total log-softmax T=0.2 including trailing space.
+    let mut all: Vec<Vec<Vec<(Vec<f64>, usize)>>> = Vec::new();
+    for it in items {
+        let mut br = Bridge::new(cfg);
+        let mut f = vec![];
+        for &s in &it.context { f = br.step(s); }
+        let (zr0, zi0, hist0, f0) = (br.zr.clone(), br.zi.clone(), br.hist.clone(), f);
+        let mut item_scores = Vec::new();
+        for cand in &it.cands {
+            br.zr = zr0.clone(); br.zi = zi0.clone(); br.hist = hist0.clone();
+            let mut ff = f0.clone(); let mut chars = Vec::new();
+            for c in cand.chars().chain(std::iter::once(' ')) {
+                chars.push((ro.scores(&ff), sym_id(c)));
+                ff = br.step(sym_id(c));
+            }
+            item_scores.push(chars);
+        }
+        all.push(item_scores);
+    }
+    let mut out: Vec<(String, f64)> = Vec::new();
+    let mut eval = |name: &str, score: &dyn Fn(&Vec<(Vec<f64>, usize)>) -> f64| {
+        let hit = all.iter().filter(|item| {
+            item.iter().enumerate().max_by(|a, b| score(a.1).partial_cmp(&score(b.1)).unwrap()).map(|(i, _)| i) == Some(0)
+        }).count();
+        out.push((name.to_string(), hit as f64 / all.len().max(1) as f64));
+    };
+    for t in [0.1f64, 0.2, 0.5, 1.0, 2.0] {
+        eval(&format!("total_T{}", t), &|chars| chars.iter().map(|(s, y)| log_softmax(s, t, *y)).sum());
+        eval(&format!("mean_T{}", t), &|chars| chars.iter().map(|(s, y)| log_softmax(s, t, *y)).sum::<f64>() / chars.len() as f64);
+    }
+    eval("raw_total", &|chars| chars.iter().map(|(s, y)| s[*y]).sum());
+    eval("raw_mean", &|chars| chars.iter().map(|(s, y)| s[*y]).sum::<f64>() / chars.len() as f64);
+    eval("first_letter_T0.5", &|chars| log_softmax(&chars[0].0, 0.5, chars[0].1));
+    eval("first2_T0.5", &|chars| chars[..2.min(chars.len())].iter().map(|(s, y)| log_softmax(s, 0.5, *y)).sum());
+    eval("no_trailing_T0.5", &|chars| chars[..chars.len()-1].iter().map(|(s, y)| log_softmax(s, 0.5, *y)).sum());
+    out
+}
+// Multi-horizon readout (semantic improvement candidate): same
+// phase features, readout also trained to predict the character
+// +2..+8 ahead. Sequential cloze scoring washes out: once a
+// distractor's first letters are fed in, the model happily spells
+// any real word. The horizon readout asks the pre-word phase state
+// directly which word is coming -- semantics, not spelling.
+fn accumulate_multi(xtx: &mut [Vec<f64>], xty: &mut [Vec<f64>], block: &[f32], targets: &[Vec<usize>], weights: &[f64], d: usize) {
+    // targets[h][r] = symbol at horizon h+1 for row r
+    let rows = targets[0].len(); if rows == 0 { return; }
+    for (h, tg) in targets.iter().enumerate() {
+        for (r, &t) in tg.iter().enumerate() {
+            for i in 0..d { xty[i][h * n_sym() + t] += weights[r] * block[r * d + i] as f64; }
+        }
+    }
+    let mut bt = vec![0f32; d * rows];
+    for r in 0..rows { let sw = weights[r].sqrt() as f32; for i in 0..d { bt[i * rows + r] = sw * block[r * d + i]; } }
+    let nthreads = std::thread::available_parallelism().map(|v| v.get()).unwrap_or(1).min(4);
+    let chunk = (d + nthreads - 1) / nthreads;
+    std::thread::scope(|sc| {
+        for (ci, rows_xtx) in xtx.chunks_mut(chunk).enumerate() {
+            let bt = &bt;
+            sc.spawn(move || {
+                let i0 = ci * chunk;
+                for (li, row) in rows_xtx.iter_mut().enumerate() {
+                    let i = i0 + li;
+                    let bi = &bt[i * rows..(i + 1) * rows];
+                    for j in i..d {
+                        let bj = &bt[j * rows..(j + 1) * rows];
+                        let mut acc = 0f32;
+                        for r in 0..rows { acc += bi[r] * bj[r]; }
+                        row[j] += acc as f64;
+                    }
+                }
+            });
+        }
+    });
+}
+pub fn collect_horizon(cfg: Cfg, ids: &[usize], stride: usize, horizons: usize, word_weight: f64) -> (Vec<Vec<f64>>, Vec<Vec<f64>>) {
+    let d = cfg.dim(); let a = n_sym();
+    let mut xtx = vec![vec![0.0; d]; d];
+    let mut xty = vec![vec![0.0; a * horizons]; d];
+    let mut br = Bridge::new(cfg);
+    let (mut block, mut targets, mut weights) = (Vec::<f32>::new(), vec![Vec::<usize>::new(); horizons], Vec::<f64>::new());
+    for t in 0..ids.len().saturating_sub(horizons + 1) {
+        br.step_state(ids[t]);
+        if t < 200 || t % stride != 0 { continue; }
+        let f = br.feature(ids[t]);
+        block.extend(f.iter().map(|v| *v as f32));
+        for h in 0..horizons { targets[h].push(ids[t + 1 + h]); }
+        // Word-start rows (predicting a word's first letter) carry
+        // the semantics; optional upweighting in normal equations.
+        weights.push(if ids[t] == sym_id(' ') { word_weight } else { 1.0 });
+        if targets[0].len() >= 1024 {
+            accumulate_multi(&mut xtx, &mut xty, &block, &targets, &weights, d);
+            block.clear(); weights.clear(); for tg in targets.iter_mut() { tg.clear(); }
+        }
+    }
+    if !targets[0].is_empty() { accumulate_multi(&mut xtx, &mut xty, &block, &targets, &weights, d); }
+    for i in 0..d { for j in 0..i { xtx[i][j] = xtx[j][i]; } }
+    (xtx, xty)
+}
+pub fn cloze_horizon_accuracy(cfg: Cfg, ro: &Readout, horizons: usize, items: &[Cloze]) -> Vec<(String, f64)> {
+    // ro columns: horizon h (1-based) slice [(h-1)*70, h*70)
+    let a = n_sym();
+    let slice = |scores: &[f64], h: usize| scores[(h - 1) * a..h * a].to_vec();
+    let mut all: Vec<Vec<(Vec<(Vec<f64>, usize)>, Vec<(Vec<f64>, usize)>)>> = Vec::new();
+    for it in items {
+        let mut br = Bridge::new(cfg);
+        let mut f = vec![];
+        for &s in &it.context { f = br.step(s); }
+        let (zr0, zi0, hist0, f0) = (br.zr.clone(), br.zi.clone(), br.hist.clone(), f);
+        let pre = ro.scores(&f0);
+        let mut item = Vec::new();
+        for cand in &it.cands {
+            // horizon scores from pre-word state only
+            let mut hz = Vec::new();
+            for (j, c) in cand.chars().chain(std::iter::once(' ')).enumerate() {
+                let h = j + 1;
+                if h <= horizons { hz.push((slice(&pre, h), sym_id(c))); }
+            }
+            // sequential scores with horizon-1 readout
+            br.zr = zr0.clone(); br.zi = zi0.clone(); br.hist = hist0.clone();
+            let mut ff = f0.clone(); let mut seq = Vec::new();
+            for c in cand.chars().chain(std::iter::once(' ')) {
+                seq.push((slice(&ro.scores(&ff), 1), sym_id(c)));
+                ff = br.step(sym_id(c));
+            }
+            item.push((hz, seq));
+        }
+        all.push(item);
+    }
+    let mut out: Vec<(String, f64)> = Vec::new();
+    let mut eval = |name: &str, score: &dyn Fn(&(Vec<(Vec<f64>, usize)>, Vec<(Vec<f64>, usize)>)) -> f64| {
+        let hit = all.iter().filter(|item| {
+            item.iter().enumerate().max_by(|x, y| score(x.1).partial_cmp(&score(y.1)).unwrap()).map(|(i, _)| i) == Some(0)
+        }).count();
+        out.push((name.to_string(), hit as f64 / all.len().max(1) as f64));
+    };
+    for t in [0.1f64, 0.2, 0.5, 1.0] {
+        eval(&format!("horizon_total_T{}", t), &|(hz, _)| hz.iter().map(|(s, y)| log_softmax(s, t, *y)).sum());
+        eval(&format!("horizon_mean_T{}", t), &|(hz, _)| hz.iter().map(|(s, y)| log_softmax(s, t, *y)).sum::<f64>() / hz.len() as f64);
+    }
+    eval("seq_total_T0.1", &|(_, seq)| seq.iter().map(|(s, y)| log_softmax(s, 0.1, *y)).sum());
+    for w in [0.5f64, 1.0, 2.0] {
+        eval(&format!("seq+horizon_x{}", w), &|(hz, seq)|
+            seq.iter().map(|(s, y)| log_softmax(s, 0.1, *y)).sum::<f64>()
+            + w * hz.iter().map(|(s, y)| log_softmax(s, 0.5, *y)).sum::<f64>());
+    }
+    out
+}
+// Char n-gram baseline, context 4 with backoff alpha=5, sparse counts.
+pub struct Ngram { counts: HashMap<u64, HashMap<u8, u32>>, totals: HashMap<u64, u32> }
+impl Ngram {
+    pub fn train(ids: &[usize]) -> Self {
+        let (mut counts, mut totals) = (HashMap::new(), HashMap::new());
+        for t in 0..ids.len() {
+            for o in 0..=4usize {
+                if t < o { continue; }
+                let mut key = 1u64; for s in &ids[t-o..t] { key = key * 70 + *s as u64; }
+                *counts.entry(key).or_insert_with(HashMap::new).entry(ids[t] as u8).or_insert(0) += 1;
+                *totals.entry(key).or_insert(0) += 1;
+            }
+        }
+        Ngram { counts, totals }
+    }
+    fn prob(&self, ctx: &[usize], sym: usize) -> f64 {
+        let o = ctx.len().min(4); let ctx = &ctx[ctx.len()-o..];
+        let mut key = 1u64; for s in ctx { key = key * 70 + *s as u64; }
+        let cnt = self.counts.get(&key).and_then(|m| m.get(&(sym as u8))).copied().unwrap_or(0) as f64;
+        let tot = self.totals.get(&key).copied().unwrap_or(0) as f64;
+        if o == 0 { return (cnt + 0.1) / (tot + 0.1 * n_sym() as f64); }
+        (cnt + 5.0 * self.prob(&ctx[1..], sym)) / (tot + 5.0)
+    }
+    pub fn cloze_accuracy(&self, items: &[Cloze]) -> f64 {
+        let mut hit = 0usize;
+        for it in items {
+            let mut best = (0usize, f64::MIN);
+            for (ci, cand) in it.cands.iter().enumerate() {
+                let mut ctx = it.context.clone(); let mut tot = 0.0;
+                for c in cand.chars().chain(std::iter::once(' ')) {
+                    tot += self.prob(&ctx, sym_id(c)).ln(); ctx.push(sym_id(c));
+                }
+                if tot > best.1 { best = (ci, tot); }
+            }
+            if best.0 == 0 { hit += 1; }
+        }
+        hit as f64 / items.len().max(1) as f64
+    }
+}
+
 fn main() {
     let t0 = Instant::now();
     let text = std::fs::read_to_string("corpus/americo.txt").expect("corpus/americo.txt");
@@ -515,6 +775,70 @@ fn main() {
     // everything Render ingests (24 Gutenberg books, licence-clean
     // feeds, Dolly/OpenAssistant teacher dialogue) plus Aegis and
     // Americo's literature. retrain_daily.py builds the manifest.
+    if std::env::args().any(|a| a == "--semantics") {
+        let arg = |k: &str| std::env::args().find_map(|a| a.strip_prefix(k).map(|v| v.to_string()));
+        let nn: usize = arg("--n=").and_then(|v| v.parse().ok()).unwrap_or(384);
+        let stride: usize = arg("--stride=").and_then(|v| v.parse().ok()).unwrap_or(75);
+        let decays: Vec<f64> = arg("--decay=").map(|v| v.split(',').filter_map(|x| x.parse().ok()).collect()).unwrap_or(vec![0.75]);
+        let books_arg = arg("--books=").unwrap_or_else(|| "all".into());
+        let lit = std::fs::read_to_string("corpus/literature-train.txt").unwrap_or_default();
+        let lit_ids: Vec<usize> = lit.chars().map(sym_id).collect();
+        let freq = word_freq(&lit);
+        let all_books = [("tale", "corpus/heldout/tale.txt"), ("northanger", "corpus/heldout/northanger.txt"), ("oliver", "corpus/heldout/oliver.txt")];
+        let books: Vec<(&str,&str)> = all_books.iter().cloned().filter(|(b,_)| books_arg=="all" || (books_arg=="val" && *b=="tale") || (books_arg=="test" && *b!="tale")).collect();
+        let mut items: Vec<(&str, Vec<Cloze>, Vec<usize>)> = Vec::new();
+        for (b, path) in &books {
+            let txt = std::fs::read_to_string(path).unwrap_or_default();
+            let it = build_cloze(b, &txt, &freq, 400);
+            let hids: Vec<usize> = txt.chars().map(sym_id).collect();
+            println!("SEMANTICS items {} n={}", b, it.len());
+            // frequency baseline
+            let fh = it.iter().filter(|x| x.cands.iter().enumerate().max_by_key(|(_,c)| freq.get(*c).copied().unwrap_or(0)).map(|(i,_)| i)==Some(0)).count();
+            println!("SEMANTICS baseline freq {} {:.4}", b, fh as f64 / it.len().max(1) as f64);
+            items.push((b, it, hids));
+        }
+        let tng = Instant::now();
+        let ng = Ngram::train(&lit_ids);
+        for (b, it, _) in &items { println!("SEMANTICS baseline ngram4 {} {:.4} elapsed {:?}", b, ng.cloze_accuracy(it), tng.elapsed()); }
+        if std::env::args().any(|a| a == "--horizon") {
+            let decay = decays[0];
+            let cfg = Cfg { n: nn, alpha: 2.0, decay_scale: decay, coupling: 0.10,
+                            augment: true, square: true, pair_tri: true,
+                            quantum: QPAIR | QPAIR2 | QBORN, phase_tokens: true };
+            let t1 = Instant::now();
+            let ww: f64 = arg("--wordweight=").and_then(|v| v.parse().ok()).unwrap_or(1.0);
+            let (xtx, xty) = collect_horizon(cfg, &lit_ids, stride, 8, ww);
+            let ro = Readout::fit(&xtx, &xty, 10.0);
+            let ro1 = Readout { w: ro.w.iter().map(|r| r[..n_sym()].to_vec()).collect() };
+            for (b, it, hids) in &items {
+                let metrics = cloze_horizon_accuracy(cfg, &ro, 8, it);
+                let (e1, e5, tot) = eval_stream_stride(cfg, &ro1, hids, 10);
+                let ms: Vec<String> = metrics.iter().map(|(k, v)| format!("{}={:.4}", k, v)).collect();
+                println!("SEMANTICS-HORIZON n={} stride={} decay={} wordweight={} {} {} char_top1 {:.4} char_top5 {:.4} scored {} elapsed {:?}",
+                    nn, stride, decay, ww, b, ms.join(" "), e1, e5, tot, t1.elapsed());
+            }
+            return;
+        }
+        for decay in decays {
+            let cfg = Cfg { n: nn, alpha: 2.0, decay_scale: decay, coupling: 0.10,
+                            augment: true, square: true, pair_tri: true,
+                            quantum: QPAIR | QPAIR2 | QBORN, phase_tokens: true };
+            let t1 = Instant::now();
+            let mut col = Collected { xtx: vec![vec![0.0; cfg.dim()]; cfg.dim()],
+                xty: vec![vec![0.0; n_sym()]; cfg.dim()], val_f: vec![], val_t: vec![],
+                test_f: vec![], test_t: vec![], dim: cfg.dim(), train_rows: 0 };
+            collect_extra_stride(cfg, &lit_ids, lit_ids.len(), stride, &mut col);
+            let ro = Readout::fit(&col.xtx, &col.xty, 10.0);
+            for (b, it, hids) in &items {
+                let metrics = cloze_accuracy(cfg, &ro, it);
+                let (e1, e5, tot) = eval_stream_stride(cfg, &ro, hids, 10);
+                let ms: Vec<String> = metrics.iter().map(|(k, v)| format!("{}={:.4}", k, v)).collect();
+                println!("SEMANTICS n={} stride={} decay={} {} {} char_top1 {:.4} char_top5 {:.4} scored {} elapsed {:?}",
+                    nn, stride, decay, b, ms.join(" "), e1, e5, tot, t1.elapsed());
+            }
+        }
+        return;
+    }
     if std::env::args().any(|a| a == "--screen-qpair2") {
         // Multi-offset qpair screen (2026-12-29): current winner
         // (qpair+qborn) vs +second offset vs second offset alone.
@@ -950,5 +1274,25 @@ mod tests {
         let ro = Readout::fit(&col.xtx, &col.xty, 3.0);
         let (t1, _) = accuracy(&ro, &col.test_f, col.dim, &col.test_t);
         assert!(t1 > 0.85, "pattern accuracy {}", t1);
+    }
+    #[test]
+    fn semantic_cloze_and_horizon() {
+        // Cloze items: 4 candidates, true word first, deterministic.
+        let train: String = "the king ruled the country and the queen loved the people of the country. ".repeat(60);
+        let freq = word_freq(&train);
+        let book: String = format!("{} the king ruled the country again and again.", "word ".repeat(60));
+        let items = build_cloze("test", &book, &freq, 10);
+        assert!(!items.is_empty());
+        assert!(items.iter().all(|i| i.cands.len() == 4 && i.cands[0] == i.word));
+        // Horizon readout trains and scores in [0,1].
+        let ids: Vec<usize> = train.chars().map(sym_id).collect();
+        let cfg = Cfg { n: 32, alpha: 2.0, decay_scale: 0.75, coupling: 0.1,
+                        augment: true, square: true, pair_tri: true,
+                        quantum: QPAIR | QBORN, phase_tokens: true };
+        let (xtx, xty) = collect_horizon(cfg, &ids, 5, 8, 5.0);
+        assert_eq!(xty[0].len(), 8 * n_sym());
+        let ro = Readout::fit(&xtx, &xty, 10.0);
+        let metrics = cloze_horizon_accuracy(cfg, &ro, 8, &items);
+        assert!(metrics.iter().all(|(_, v)| (0.0..=1.0).contains(v)));
     }
 }
