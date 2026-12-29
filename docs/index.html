@@ -39,29 +39,13 @@ a{color:var(--cyan)}code{background:#0d1220;padding:2px 6px;border-radius:6px}
 
 <section class="card"><h2>Live stack monitor</h2>
 <p class="small" id="stack-live">Connecting to Render 1 and Render 2 telemetry…</p>
-<label for="source">Signal source</label>
-<select id="source">
-<option value="stack" selected>Live stack monitor (Render 1 + Render 2 learning rate)</option>
-<option value="chord">Demonstration signal: sine chord</option>
-<option value="mackey">Demonstration signal: Mackey–Glass chaos</option>
-<option value="lorenz">Demonstration signal: Lorenz attractor x</option>
-<option value="text">Your text</option>
-<option value="numbers">Your numbers</option>
-</select>
-<label for="feed">Text or numbers to ingest (for the last two sources)</label>
-<textarea id="feed" rows="3">the quick brown fox jumps over the lazy dog. phase forge learns the rhythm of this sentence, then predicts it.</textarea>
+<p class="small" id="stack-meta">Merge sync: — · GitHub state: — · Daily retrain 17:22 SGT · Kaggle scale sweep queued · Embedded brain reset 2026-12-30, flag 915</p>
 <label>Coupling between oscillators <span id="coupv">0.12</span></label>
 <input type="range" id="coup" min="0" max="0.5" step="0.01" value="0.12">
-<label>Noise <span id="noisev">0.00</span></label>
-<input type="range" id="noise" min="0" max="0.5" step="0.01" value="0">
 <label>Speed</label>
 <input type="range" id="speed" min="1" max="40" step="1" value="8">
-<div>
-<button id="toggle">Pause</button>
-<button id="reset" class="ghost">Reset brain</button>
-<button id="freeze" class="ghost">Freeze learning</button>
-</div>
-<p class="small" id="status">Learning online: only the readout weights change (normalised LMS). Freeze learning and watch prediction decay when you switch source — that is the difference between memorising and adapting.</p>
+<div><button id="toggle">Pause</button><button id="reset" class="ghost">Reset monitor</button></div>
+<p class="small" id="status">The oscillators ingest the combined Render learning rate (steps/sec), polled every 5 seconds from both learners. No demonstration signals.</p>
 </section>
 </div>
 
@@ -119,28 +103,8 @@ let coupling=0.12,running=true,learning=true,steps=0,t=0,errAcc=0,errN=0;
 let histIn=[],histPred=[];
 // signal generators
 let mg=[1.2],lx=1,ly=1,lz=1,feedIdx=0;
-function nextInput(){
-  const src=document.getElementById('source').value; t++;
-  let u=0;
-  if(src==='stack'){u=Math.max(-1,Math.min(1,((window.__stackRate||0)-250)/250));}
-  else if(src==='chord'){u=0.6*Math.sin(t*0.11)+0.35*Math.sin(t*0.043+1.3)+0.2*Math.sin(t*0.31);}
-  else if(src==='mackey'){ // Mackey-Glass, tau=17, Euler dt=1 substeps
-    for(let s=0;s<10;s++){const x=mg[mg.length-1],xd=mg[Math.max(0,mg.length-171)]||1.2;
-      mg.push(x+0.1*(0.2*xd/(1+Math.pow(xd,10))-0.1*x));}
-    if(mg.length>400)mg=mg.slice(-300);
-    u=(mg[mg.length-1]-0.9)*2.2;
-  }
-  else if(src==='lorenz'){for(let s=0;s<8;s++){const dt=0.01;
-      const dx=10*(ly-lx),dy=lx*(28-lz)-ly,dz=lx*ly-8/3*lz;lx+=dx*dt;ly+=dy*dt;lz+=dz*dt;}
-    u=lx/18;}
-  else{const raw=document.getElementById('feed').value||'phase forge';
-    if(src==='text'){u=((raw.charCodeAt(feedIdx%raw.length)%64)/32)-1;feedIdx++;}
-    else{const nums=raw.split(/[^0-9.\-]+/).map(Number).filter(x=>isFinite(x));
-      if(!nums.length)return 0;const m=Math.max(...nums.map(Math.abs))||1;
-      u=nums[feedIdx%nums.length]/m;feedIdx++;}}
-  const noise=parseFloat(document.getElementById('noise').value);
-  return u+(rnd()*2-1)*noise;
-}
+function nextInput(){t++;
+  return Math.max(-1,Math.min(1,((window.__stackRate||0)-250)/250));}
 function step(u){
   const pr=zr.slice(),pi=zi.slice(),f=new Float64Array(2*N+1);
   for(let i=0;i<N;i++){const prev=i===0?N-1:i-1,ct=Math.cos(theta[i]),st=Math.sin(theta[i]);
@@ -184,13 +148,9 @@ function draw(){
 function loop(){if(running){const n=parseInt(document.getElementById('speed').value);
   for(let i=0;i<n;i++)tick();draw();}requestAnimationFrame(loop);}
 document.getElementById('toggle').onclick=e=>{running=!running;e.target.textContent=running?'Pause':'Run';};
-document.getElementById('freeze').onclick=e=>{learning=!learning;e.target.textContent=learning?'Freeze learning':'Resume learning';
-  document.getElementById('status').textContent=learning?'Learning online again.':'Learning frozen: prediction now relies on what it already knows.';};
 document.getElementById('reset').onclick=()=>{zr.fill(0);zi.fill(0);w.fill(0);steps=0;errAcc=0;errN=0;histIn=[];histPred=[];prevF=null;};
 document.getElementById('coup').oninput=e=>{coupling=parseFloat(e.target.value);
   document.getElementById('coupv').textContent=coupling.toFixed(2);};
-document.getElementById('noise').oninput=e=>{document.getElementById('noisev').textContent=parseFloat(e.target.value).toFixed(2);};
-document.getElementById('source').onchange=()=>{feedIdx=0;errAcc=0;errN=0;};
 window.__stackRate=0;window.__stackPrev=null;
 async function pollStack(){
   try{
@@ -200,10 +160,10 @@ async function pollStack(){
     if(window.__stackPrev&&tot>=window.__stackPrev.tot)
       window.__stackRate=(tot-window.__stackPrev.tot)/((now-window.__stackPrev.now)/1000);
     window.__stackPrev={tot:tot,now:now};
-    const f=r=>r?('steps '+r.steps.toLocaleString()+' · dim '+r.dim+' · books '+r.books_read+' · feeds '+r.feed_items_learned+' · teacher '+r.teacher_items_learned):'unreachable';
+    const f=r=>r?('healthy · steps '+r.steps.toLocaleString()+' · uptime '+r.uptime_sec+'s · dim '+r.dim+' · '+r.quantum+' · books '+r.books_read+' · feeds '+r.feed_items_learned+' · teacher '+r.teacher_items_learned):'DOWN / unreachable';
     document.getElementById('stack-live').textContent=
       'Render 1 (SimoesCTT): '+f(rs[0])+' | Render 2 (sudoavenzoar): '+f(rs[1])+
-      ' | combined learning rate '+window.__stackRate.toFixed(1)+' steps/sec | daily retrain 17:22 SGT · Kaggle scale sweep queued';
+      ' | combined learning rate '+window.__stackRate.toFixed(1)+' steps/sec | polled '+new Date().toLocaleTimeString()+' SGT';
   }catch(e){}
 }
 pollStack();setInterval(pollStack,5000);
