@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# Copyright © 2026 Americo Simoes (OLYSSIPO / SimoesCTT). All rights reserved.
+# Phase Forge Source-Available Licence 1.0 — see LICENSE / COPYRIGHT.md. Not open source.
 """Daily Render -> webpage merge for Phase Forge (2026-12-29).
 
 Why a diet merge, not a weight merge: the two Render learners are
