@@ -10,3 +10,7 @@
 __pycache__/
 *.pyc
 .DS_Store
+# Daily-merge diet cache: licence-clean text is learned, not republished.
+symbol-bridge/corpus/daily/
+symbol-bridge/corpus/heldout/
+symbol-bridge/corpus/*-manifest.tsv

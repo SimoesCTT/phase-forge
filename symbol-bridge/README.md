@@ -28,7 +28,7 @@ Head start same night: bigger, stronger, fed real literature.
   codebook symbol back out of phase space — agrees with the readout
   97.6% of the time.
 
-Std-only Rust, zero dependencies, tests 6/6.
+Std-only Rust, zero dependencies, tests 7/7.
 
 ## Real material (licence-clean)
 
@@ -83,12 +83,31 @@ rows) and full confirmation in `RESULTS-quantum.txt`: qpair alone
 Generation is honest gibberish with real word fragments. It has
 learned letter rhythms, not meaning. It cannot talk or code — yet.
 
+## Daily Render -> webpage merge (2026-12-29)
+
+The Render brains (128 oscillators, NLMS, four phase keys) cannot be
+weight-averaged into the webpage ridge brain, and ensembling their
+scores measurably hurt held-out accuracy (43.1% -> 42.7% top-1 on
+three held-out Gutenberg books; Render alone 13.5% as served).
+So the merge is a diet merge: `retrain_daily.py` retrains the
+webpage brain daily at **640 oscillators** (403,270 int8 weights,
+phase-sum pair/trigram tokens: token phase = sum of symbol phases)
+on Render's full licence-clean diet — 24 Gutenberg books, RSS/API
+feeds, Dolly/OpenAssistant teacher dialogue — plus Aegis and
+Americo's literature (6,105,194 diet chars, ~98,570 readout rows,
+first run). Held-out books top-1 **44.2%** (previous 512 brain
+43.1%), held-out dialogue 43.9%. The script regression-guards the
+webpage embed and writes `DAILY-REPORT.json`; diet text is cached
+locally, never republished. Numbers: `RESULTS-daily-merge.txt`.
+The same test found and fixed a Render training/generation
+alignment bug in `render/app.py`.
+
 ## Webpage
 
 Live typing demo: https://simoesctt.github.io/phase-forge/ — the
-embedded int8 readout (322,630 weights, quantum features computed in JS) is retrained on Aegis text +
-all 3.4M literature characters; codebook regenerates from the hash;
-prediction runs in the browser, no server, no GPU.
+embedded int8 readout (403,270 weights, quantum features computed
+in JS) is retrained daily as above; codebook regenerates from the
+hash; prediction runs in the browser, no server, no GPU.
 
 Run: `cargo test --release && cargo run --release -- --quantum` (quantum benchmark) or `--lit-only`
 (full sweep without the flag; both take minutes, CPU only.)

@@ -27,7 +27,7 @@ state is committed back here.
 
 - **Symbol ↔ phase bridge** (`symbol-bridge/`): every character — and
   pair/trigram tokens — owns a phasor pattern injected into a
-  **512-oscillator** reservoir with phase-doubled (z²) features plus
+  **640-oscillator** reservoir (daily-retrained, see below) with phase-doubled (z²) features plus
   **AERA Quantum qpair+qborn features** — tensor-product pair terms
   (z_i·z_j, z_i·conj(z_j) for paired oscillators) and Born-rule
   probabilities |z|², from Americo's own CTT Quantum Engine (classical
@@ -44,10 +44,18 @@ state is committed back here.
     coupling alone was mixed. See `symbol-bridge/RESULTS-quantum.txt`.
   - Held-out literature: **44.0% top-1, 76.9% top-5** pre-quantum
     (trigram 37.0%); quantum literature run is next.
-  - The whole trained readout embedded in the webpage is 322,630 int8
+  - The whole trained readout embedded in the webpage is 403,270 int8
     weights. Generation is still honest gibberish with real word
     fragments: it has learned letter rhythms, not meaning. It cannot
     talk or code — yet. That is the daily work.
+  - **Daily Render→webpage merge** (`symbol-bridge/retrain_daily.py`):
+    Render weights cannot be averaged into the webpage brain
+    (ensembling hurt held-out accuracy), so Render's diet merges —
+    the webpage brain is retrained daily, bigger, on Render's 24
+    books, licence-clean feeds and teacher dialogue plus Aegis and
+    Americo's literature (6.1M diet chars first run). Held-out books
+    top-1 44.2%, up from 43.1% (512-oscillator brain); held-out
+    dialogue 43.9%. See `symbol-bridge/RESULTS-daily-merge.txt`.
 - **Parallel reservoirs on Render** (`render/`): four brains learn four
   books in parallel, each in a different phase key, now with the same
   AERA Quantum qpair+qborn features (640-dim readout); prediction merges

@@ -126,3 +126,14 @@ Honest scope: this is text-level distillation — the student learns
 from the teacher's words by phase prediction, not from logits or
 weights. It teaches dialogue shape and vocabulary; it does not by
 itself make Phase Forge talk or reason.
+
+## Alignment fix + daily webpage merge (2026-12-29)
+
+`learn_char` used to score/update before stepping the current
+symbol, while `/generate` steps first — measured on held-out books:
+22.6% top-1 scored pre-step vs 13.5% as served. Training and
+generation now share one alignment (step, then predict/update);
+existing weights adapt online. Render's learning merges into the
+webpage brain daily by diet, not by weight averaging (ensembling
+hurt): see `symbol-bridge/retrain_daily.py` and
+`symbol-bridge/RESULTS-daily-merge.txt`.

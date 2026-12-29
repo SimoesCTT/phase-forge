@@ -173,9 +173,16 @@ class Brain:
         f = self.features()
         return [sum(map(mul, row, f)) for row in self.W]
     def learn_char(self, sym, nxt):
-        """Predict next symbol from current phase state, then NLMS update.
-        Same maths, list-comprehension inner loops: on Render's 0.1 CPU
-        the readout update is the whole budget, so it must be fast."""
+        """Step the current symbol in, predict the next, NLMS update.
+        Alignment fixed 2026-12-29: this used to score/update BEFORE
+        stepping `sym`, so it learned to predict `nxt` without seeing
+        the current character, while /generate steps first — measured
+        on held-out books: 22.6% top-1 scored pre-step vs 13.5% as
+        served. Training and generation now use the same alignment;
+        existing weights adapt online. Same maths, list-comprehension
+        inner loops: on Render's 0.1 CPU the readout update is the
+        whole budget, so it must be fast."""
+        self.step(sym)
         f = self.features()
         sc = [sum(map(mul, row, f)) for row in self.W]
         pred = max(range(NSYM), key=lambda s: sc[s])
@@ -186,7 +193,7 @@ class Brain:
             if abs(err) > 1e-9:
                 g = LR * err / norm
                 self.W[s] = [w + g * x for w, x in zip(row, f)]
-        self.step(sym); self.steps += 1
+        self.steps += 1
         return pred
     def state(self):
         return {"steps": self.steps, "correct": self.correct,

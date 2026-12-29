@@ -40,7 +40,7 @@ pub fn codebook_phase(sym: usize, osc: usize) -> f64 {
 }
 
 #[derive(Clone, Copy, Debug)]
-pub struct Cfg { pub n: usize, pub alpha: f64, pub decay_scale: f64, pub coupling: f64, pub augment: bool, pub square: bool, pub pair_tri: bool, pub quantum: u8 }
+pub struct Cfg { pub n: usize, pub alpha: f64, pub decay_scale: f64, pub coupling: f64, pub augment: bool, pub square: bool, pub pair_tri: bool, pub quantum: u8, pub phase_tokens: bool }
 // AERA Quantum (Americo's CTT Quantum Engine) primitives, classical
 // simulation, no quantum hardware / no speedup claim. Bit flags:
 // 1 = tensor-product pair terms z_i*z_j and z_i*conj(z_j) for paired
@@ -67,7 +67,7 @@ pub struct Bridge {
     pub cfg: Cfg,
     cos_t: Vec<f64>, sin_t: Vec<f64>, decay: Vec<f64>,
     code_r: Vec<Vec<f64>>, code_i: Vec<Vec<f64>>, // [sym][osc]
-    zr: Vec<f64>, zi: Vec<f64>, hist: Vec<usize>, tok_cache: std::collections::HashMap<usize,std::rc::Rc<(Vec<f64>,Vec<f64>)>>,
+    zr: Vec<f64>, zi: Vec<f64>, pr: Vec<f64>, pi: Vec<f64>, hist: Vec<usize>, tok_cache: std::collections::HashMap<usize,std::rc::Rc<(Vec<f64>,Vec<f64>)>>,
 }
 impl Bridge {
     pub fn new(cfg: Cfg) -> Self {
@@ -84,22 +84,35 @@ impl Bridge {
         }
         Bridge { cfg, cos_t: theta.iter().map(|t| t.cos()).collect(),
             sin_t: theta.iter().map(|t| t.sin()).collect(), decay,
-            code_r, code_i, zr: vec![0.0; cfg.n], zi: vec![0.0; cfg.n], hist: Vec::new(), tok_cache: std::collections::HashMap::new() }
+            code_r, code_i, zr: vec![0.0; cfg.n], zi: vec![0.0; cfg.n], pr: vec![0.0; cfg.n], pi: vec![0.0; cfg.n], hist: Vec::new(), tok_cache: std::collections::HashMap::new() }
     }
     pub fn reset(&mut self) { self.zr.iter_mut().for_each(|x| *x = 0.0); self.zi.iter_mut().for_each(|x| *x = 0.0); self.hist.clear(); }
     pub fn step(&mut self, sym: usize) -> Vec<f64> { self.step_state(sym); self.feature(sym) }
     /// Advance reservoir state only (no feature allocation).
     pub fn step_state(&mut self, sym: usize) {
-        let (pr, pi) = (self.zr.clone(), self.zi.clone());
+        // Scratch buffers, no per-character allocation (daily diet
+        // streaming is millions of characters).
+        std::mem::swap(&mut self.zr, &mut self.pr);
+        std::mem::swap(&mut self.zi, &mut self.pi);
+        let (pr, pi) = (&self.pr, &self.pi);
         let mut pair_pat = None; let mut tri_pat = None;
         if self.cfg.pair_tri {
             if let Some(&p1) = self.hist.last() {
-                let tok = p1 * 70 + sym + 1000;
-                if self.tok_cache.len() > 30_000 { self.tok_cache.clear(); }
-                pair_pat = Some(self.tok_cache.entry(tok).or_insert_with(|| std::rc::Rc::new(token_pattern(tok, self.cfg.n))).clone());
-                if self.hist.len() >= 2 {
-                    let tok = (self.hist[self.hist.len()-2] * 70 + p1) * 70 + sym + 5000;
-                    tri_pat = Some(self.tok_cache.entry(tok).or_insert_with(|| std::rc::Rc::new(token_pattern(tok, self.cfg.n))).clone());
+                if self.cfg.phase_tokens {
+                    // Phase-sum tokens (2026-12-29 daily merge): a pair /
+                    // trigram pattern is the elementwise phasor product
+                    // of its symbols' codebook patterns — token phase =
+                    // sum of symbol phases. No hash, no trig, no cache,
+                    // computed on the fly in the oscillator loop below;
+                    // identical maths in the JS webpage port.
+                } else {
+                    let tok = p1 * 70 + sym + 1000;
+                    if self.tok_cache.len() > 30_000 { self.tok_cache.clear(); }
+                    pair_pat = Some(self.tok_cache.entry(tok).or_insert_with(|| std::rc::Rc::new(token_pattern(tok, self.cfg.n))).clone());
+                    if self.hist.len() >= 2 {
+                        let tok = (self.hist[self.hist.len()-2] * 70 + p1) * 70 + sym + 5000;
+                        tri_pat = Some(self.tok_cache.entry(tok).or_insert_with(|| std::rc::Rc::new(token_pattern(tok, self.cfg.n))).clone());
+                    }
                 }
             }
         }
@@ -114,6 +127,23 @@ impl Bridge {
             let mut zi = ri + ci + self.cfg.alpha * self.code_i[sym][i];
             if let Some(pat) = &pair_pat { let (r, im) = &**pat; zr += self.cfg.alpha * 0.7 * r[i]; zi += self.cfg.alpha * 0.7 * im[i]; }
             if let Some(pat) = &tri_pat { let (r, im) = &**pat; zr += self.cfg.alpha * 0.5 * r[i]; zi += self.cfg.alpha * 0.5 * im[i]; }
+            if self.cfg.pair_tri && self.cfg.phase_tokens {
+                if let Some(&p1) = self.hist.last() {
+                    let qr = self.code_r[p1][i] * self.code_r[sym][i]
+                           - self.code_i[p1][i] * self.code_i[sym][i];
+                    let qi = self.code_r[p1][i] * self.code_i[sym][i]
+                           + self.code_i[p1][i] * self.code_r[sym][i];
+                    zr += self.cfg.alpha * 0.7 * qr;
+                    zi += self.cfg.alpha * 0.7 * qi;
+                    if self.hist.len() >= 2 {
+                        let p2 = self.hist[self.hist.len() - 2];
+                        zr += self.cfg.alpha * 0.5
+                            * (qr * self.code_r[p2][i] - qi * self.code_i[p2][i]);
+                        zi += self.cfg.alpha * 0.5
+                            * (qr * self.code_i[p2][i] + qi * self.code_r[p2][i]);
+                    }
+                }
+            }
             let s = 1.0 / (1.0 + (zr * zr + zi * zi) / 4.0).sqrt();
             zr *= s; zi *= s;
             self.zr[i] = zr; self.zi[i] = zi;
@@ -244,6 +274,7 @@ pub struct Collected {
     pub xtx: Vec<Vec<f64>>, pub xty: Vec<Vec<f64>>,
     pub val_f: Vec<f32>, pub val_t: Vec<usize>,
     pub test_f: Vec<f32>, pub test_t: Vec<usize>, pub dim: usize,
+    pub train_rows: usize,
 }
 
 /// Accumulate a block of train features into XtX/XtY (upper triangle),
@@ -293,13 +324,13 @@ pub fn collect(cfg: Cfg, ids: &[usize], train_end: usize, val_end: usize) -> Col
         if t < 200 { continue; }
         if t < train_end {
             block.extend(f.iter().map(|v| *v as f32)); block_t.push(target);
-            if block_t.len() >= 512 { accumulate(&mut xtx, &mut xty, &block, &block_t, d); block.clear(); block_t.clear(); }
+            if block_t.len() >= 1024 { accumulate(&mut xtx, &mut xty, &block, &block_t, d); block.clear(); block_t.clear(); }
         } else if t < val_end { val_f.extend(f.iter().map(|v| *v as f32)); val_t.push(target); }
         else { test_f.extend(f.iter().map(|v| *v as f32)); test_t.push(target); }
     }
     if !block_t.is_empty() { accumulate(&mut xtx, &mut xty, &block, &block_t, d); }
     for i in 0..d { for j in 0..i { xtx[i][j] = xtx[j][i]; } }
-    Collected { xtx, xty, val_f, val_t, test_f, test_t, dim: d }
+    Collected { xtx, xty, val_f, val_t, test_f, test_t, dim: d, train_rows: 0 }
 }
 
 /// collect() with train-row stride (screening: same split/val/test,
@@ -318,7 +349,7 @@ pub fn collect_stride(cfg: Cfg, ids: &[usize], train_end: usize, val_end: usize,
             if t % stride != 0 { continue; }
             let f = br.feature(ids[t]);
             block.extend(f.iter().map(|v| *v as f32)); block_t.push(ids[t + 1]);
-            if block_t.len() >= 512 { accumulate(&mut xtx, &mut xty, &block, &block_t, d); block.clear(); block_t.clear(); }
+            if block_t.len() >= 1024 { accumulate(&mut xtx, &mut xty, &block, &block_t, d); block.clear(); block_t.clear(); }
         } else if t < val_end {
             let f = br.feature(ids[t]);
             val_f.extend(f.iter().map(|v| *v as f32)); val_t.push(ids[t + 1]);
@@ -329,7 +360,7 @@ pub fn collect_stride(cfg: Cfg, ids: &[usize], train_end: usize, val_end: usize,
     }
     if !block_t.is_empty() { accumulate(&mut xtx, &mut xty, &block, &block_t, d); }
     for i in 0..d { for j in 0..i { xtx[i][j] = xtx[j][i]; } }
-    Collected { xtx, xty, val_f, val_t, test_f, test_t, dim: d }
+    Collected { xtx, xty, val_f, val_t, test_f, test_t, dim: d, train_rows: 0 }
 }
 
 /// Add extra training-only corpus (Americo's own book text) into the
@@ -346,7 +377,7 @@ pub fn collect_extra_stride(cfg: Cfg, ids: &[usize], cap: usize, stride: usize, 
         if t < 200 || t % stride != 0 { continue; }
         let f = br.feature(ids[t]);
         block.extend(f.iter().map(|v| *v as f32)); block_t.push(ids[t + 1]);
-        if block_t.len() >= 512 { accumulate(&mut col.xtx, &mut col.xty, &block, &block_t, d); block.clear(); block_t.clear(); }
+        if block_t.len() >= 1024 { accumulate(&mut col.xtx, &mut col.xty, &block, &block_t, d); block.clear(); block_t.clear(); }
     }
     if !block_t.is_empty() { accumulate(&mut col.xtx, &mut col.xty, &block, &block_t, d); }
     for i in 0..d { for j in 0..i { col.xtx[i][j] = col.xtx[j][i]; } }
@@ -380,6 +411,24 @@ pub fn eval_stream(cfg: Cfg, ro: &Readout, ids: &[usize]) -> (f64, f64) {
         tot += 1;
     }
     (top1 as f64 / tot as f64, top5 as f64 / tot as f64)
+}
+
+/// Held-out stream accuracy scoring every `stride`-th character
+/// (context still streams every character). For daily merge reports.
+pub fn eval_stream_stride(cfg: Cfg, ro: &Readout, ids: &[usize], stride: usize) -> (f64, f64, usize) {
+    let mut br = Bridge::new(cfg);
+    let (mut top1, mut top5, mut tot) = (0usize, 0usize, 0usize);
+    for t in 0..ids.len().saturating_sub(1) {
+        let f = br.step(ids[t]);
+        if t < 200 || t % stride != 0 { continue; }
+        let s = ro.scores(&f);
+        let mut idx: Vec<usize> = (0..s.len()).collect();
+        idx.sort_by(|&x, &y| s[y].partial_cmp(&s[x]).unwrap());
+        if idx[0] == ids[t + 1] { top1 += 1; }
+        if idx[..5].contains(&ids[t + 1]) { top5 += 1; }
+        tot += 1;
+    }
+    (top1 as f64 / tot.max(1) as f64, top5 as f64 / tot.max(1) as f64, tot)
 }
 
 /// N-gram baseline (argmax, backoff), same split.
@@ -434,6 +483,110 @@ fn main() {
     println!("corpus {} chars, alphabet {}, train<{} val<{} test {}",
         n, n_sym(), train_end, val_end, n - val_end);
 
+    // Daily Render->webpage merge (2026-12-29): the Render brains are
+    // 128-oscillator NLMS learners; their weights cannot be averaged
+    // into the 512+ oscillator ridge webpage brain (different phase
+    // keys/features, and an ensemble test on held-out books hurt:
+    // webpage 43.1% top-1, +0.2 Render weight 42.7%). The merge is
+    // therefore a diet merge: retrain the webpage brain, bigger, on
+    // everything Render ingests (24 Gutenberg books, licence-clean
+    // feeds, Dolly/OpenAssistant teacher dialogue) plus Aegis and
+    // Americo's literature. retrain_daily.py builds the manifest.
+    if std::env::args().any(|a| a == "--screen-merge") {
+        let stride: usize = std::env::args().find_map(|a| a.strip_prefix("--stride=").and_then(|v| v.parse().ok())).unwrap_or(4);
+        for (nn, pt) in [(512usize, false), (512, true), (640, true), (768, true)] {
+            let cfg = Cfg { n: nn, alpha: 2.0, decay_scale: 0.75, coupling: 0.10,
+                            augment: true, square: true, pair_tri: true,
+                            quantum: QPAIR | QBORN, phase_tokens: pt };
+            let t1 = Instant::now();
+            let col = collect_stride(cfg, &ids, train_end, val_end, stride);
+            for lambda in [3.0f64, 10.0] {
+                let ro = Readout::fit(&col.xtx, &col.xty, lambda);
+                let (v1, v5) = accuracy(&ro, &col.val_f, col.dim, &col.val_t);
+                let (e1, e5) = accuracy(&ro, &col.test_f, col.dim, &col.test_t);
+                println!("SCREEN-MERGE n={} phase_tokens={} stride={} lambda={} dim={} val {:.4}/{:.4} test {:.4}/{:.4} elapsed {:?}",
+                    nn, pt, stride, lambda, col.dim, v1, v5, e1, e5, t1.elapsed());
+            }
+        }
+        return;
+    }
+    if std::env::args().any(|a| a == "--daily") {
+        let arg = |k: &str| std::env::args().find_map(|a| a.strip_prefix(k).map(|v| v.to_string()));
+        let nn: usize = arg("--n=").and_then(|v| v.parse().ok()).unwrap_or(640);
+        let lambda: f64 = arg("--lambda=").and_then(|v| v.parse().ok()).unwrap_or(10.0);
+        let manifest = arg("--manifest=").unwrap_or_else(|| "corpus/daily-manifest.tsv".into());
+        let cfg = Cfg { n: nn, alpha: 2.0, decay_scale: 0.75, coupling: 0.10,
+                        augment: true, square: true, pair_tri: true,
+                        quantum: QPAIR | QBORN, phase_tokens: true };
+        let d = cfg.dim();
+        let mut col = Collected { xtx: vec![vec![0.0; d]; d],
+            xty: vec![vec![0.0; n_sym()]; d], val_f: vec![], val_t: vec![],
+            test_f: vec![], test_t: vec![], dim: d, train_rows: 0 };
+        let mut diet_chars = 0usize; let mut est_rows = 0usize;
+        for line in std::fs::read_to_string(&manifest).expect("manifest").lines() {
+            let parts: Vec<&str> = line.split('\t').collect();
+            if parts.len() < 3 || parts[0].starts_with('#') { continue; }
+            let stride: usize = parts[0].parse().unwrap_or(1);
+            let cap: usize = parts[2].parse().unwrap_or(usize::MAX);
+            let txt = std::fs::read_to_string(parts[1]).unwrap_or_default();
+            let fids: Vec<usize> = txt.chars().take(cap).map(sym_id).collect();
+            diet_chars += fids.len();
+            est_rows += fids.len() / stride.max(1);
+            let tt = Instant::now();
+            collect_extra_stride(cfg, &fids, fids.len(), stride, &mut col);
+            println!("DAILY diet {} chars={} stride={} elapsed {:?}", parts[1], fids.len(), stride, tt.elapsed());
+        }
+        let ro = Readout::fit(&col.xtx, &col.xty, lambda);
+        // Held-out evaluation files listed in corpus/heldout-manifest.tsv
+        // (never in the diet manifest): stride<TAB>path.
+        let mut eval_json = String::new();
+        if let Ok(hm) = std::fs::read_to_string("corpus/heldout-manifest.tsv") {
+            for line in hm.lines() {
+                let parts: Vec<&str> = line.split('\t').collect();
+                if parts.len() < 2 { continue; }
+                let stride: usize = parts[0].parse().unwrap_or(10);
+                let txt = std::fs::read_to_string(parts[1]).unwrap_or_default();
+                let hids: Vec<usize> = txt.chars().map(sym_id).collect();
+                let (e1, e5, tot) = eval_stream_stride(cfg, &ro, &hids, stride);
+                println!("DAILY heldout {} top1 {:.4} top5 {:.4} scored {}", parts[1], e1, e5, tot);
+                if !eval_json.is_empty() { eval_json.push(','); }
+                eval_json.push_str(&format!("{:?}:[{:.4},{:.4},{}]", parts[1], e1, e5, tot));
+            }
+        }
+        for prompt in ["hello my friend", "aegis blocks ", "user: hello\nassistant: "] {
+            let mut b = Bridge::new(cfg); let mut f = vec![];
+            for c in prompt.chars() { f = b.step(sym_id(c)); }
+            let mut out = String::from(prompt);
+            let mut rng: u64 = 0x9e3779b9;
+            for _ in 0..160 {
+                let sc = ro.scores(&f);
+                let mut idx: Vec<usize> = (0..sc.len()).collect();
+                idx.sort_by(|&x, &y| sc[y].partial_cmp(&sc[x]).unwrap());
+                let mx = sc[idx[0]];
+                let ex: Vec<f64> = idx[..5].iter().map(|&i| ((sc[i] - mx) / 0.15).exp()).collect();
+                rng ^= rng << 13; rng ^= rng >> 7; rng ^= rng << 17;
+                let mut r = (rng % 100000) as f64 / 100000.0 * ex.iter().sum::<f64>();
+                let mut pick = idx[0];
+                for j in 0..5 { r -= ex[j]; if r <= 0.0 { pick = idx[j]; break; } }
+                out.push(id_sym(pick)); f = b.step(pick);
+            }
+            println!("[daily sampled] {}", out.replace('\n', "\\n"));
+        }
+        let scale = ro.w.iter().flatten().fold(0.0f64, |m, v| m.max(v.abs())) / 127.0;
+        let bytes: Vec<u8> = ro.w.iter().flatten()
+            .map(|v| ((v / scale).round().clamp(-127.0, 127.0) as i8) as u8).collect();
+        let trained_unix = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
+        let json = format!(
+            "{{\"alphabet\":{:?},\"n\":{},\"alpha\":{},\"decay_scale\":{},\"coupling\":{},\"augment\":{},\"square\":{},\"pair_tri\":{},\"quantum\":{},\"phase_tokens\":true,\"scale\":{},\"weights_b64\":\"{}\",\"diet_chars\":{},\"est_train_rows\":{},\"lambda\":{},\"trained_unix\":{},\"heldout\":{{{}}}}}",
+            ALPHABET, cfg.n, cfg.alpha, cfg.decay_scale, cfg.coupling, cfg.augment,
+            cfg.square, cfg.pair_tri, cfg.quantum, scale, b64(&bytes),
+            diet_chars, est_rows, lambda, trained_unix, eval_json);
+        std::fs::write("weights.json", &json).unwrap();
+        println!("DAILY weights.json {} bytes (int8 readout {} weights) n={} dim={} diet_chars={} est_rows={} elapsed {:?}",
+            json.len(), bytes.len(), nn, d, diet_chars, est_rows, t0.elapsed());
+        return;
+    }
     if std::env::args().any(|a| a.starts_with("--quantum")) {
         // AERA Quantum integration benchmark (2026-12-29): winner cfg
         // (512 osc, z^2, pair/trigram, lambda=10) +/- quantum flags.
@@ -453,7 +606,7 @@ fn main() {
         for &(name, q) in variants {
             if !only.is_empty() && !only.iter().any(|o| o == name) { continue; }
             let cfg = Cfg { n: 512, alpha: 2.0, decay_scale: 0.75, coupling: 0.10,
-                            augment: true, square: true, pair_tri: true, quantum: q };
+                            augment: true, square: true, pair_tri: true, quantum: q, phase_tokens: false };
             let col = collect_stride(cfg, &ids, train_end, val_end, stride);
             let ro = Readout::fit(&col.xtx, &col.xty, 10.0);
             let (v1, v5) = accuracy(&ro, &col.val_f, col.dim, &col.val_t);
@@ -473,7 +626,7 @@ fn main() {
     if std::env::args().any(|a| a == "--final-only") {
         // Webpage brain only: winner cfg, Aegis all + literature strided.
         let cfg = Cfg { n: 512, alpha: 2.0, decay_scale: 0.75, coupling: 0.10,
-                        augment: true, square: true, pair_tri: true, quantum: QPAIR | QBORN };
+                        augment: true, square: true, pair_tri: true, quantum: QPAIR | QBORN, phase_tokens: false };
         let mut full = collect(cfg, &ids, n, n);
         println!("aegis collected {:?}", t0.elapsed());
         for path in ["corpus/literature-train.txt", "corpus/literature-test.txt"] {
@@ -540,7 +693,7 @@ fn main() {
         (512, 2.0, 0.75, true, true, 0),
     ] };
     for &(nn, alpha, decay_scale, square, pair_tri, extra_cap) in sweep {
-        let cfg = Cfg { n: nn, alpha, decay_scale, coupling: 0.10, augment: true, square, pair_tri, quantum: 0 };
+        let cfg = Cfg { n: nn, alpha, decay_scale, coupling: 0.10, augment: true, square, pair_tri, quantum: 0, phase_tokens: false };
         let mut col = collect(cfg, &ids, train_end, val_end);
         if extra_cap > 0 { collect_extra(cfg, &extra_ids, extra_cap, &mut col); }
         let mut cfg_best = (0.0f64, 3.0f64);
@@ -593,7 +746,7 @@ fn main() {
         // Train winner architecture on literature only, strided readout.
         let mut lit_col = Collected { xtx: vec![vec![0.0; cfg.dim()]; cfg.dim()],
             xty: vec![vec![0.0; n_sym()]; cfg.dim()], val_f: vec![], val_t: vec![],
-            test_f: vec![], test_t: vec![], dim: cfg.dim() };
+            test_f: vec![], test_t: vec![], dim: cfg.dim(), train_rows: 0 };
         collect_extra_stride(cfg, &lit_train, lit_train.len(), 25, &mut lit_col);
         let lit_ro = Readout::fit(&lit_col.xtx, &lit_col.xty, lambda);
         let (l1, l5) = eval_stream(cfg, &lit_ro, &lit_test);
@@ -660,15 +813,30 @@ mod tests {
     #[test]
     fn codebook_round_trip() {
         // Every symbol's own pattern decodes back to itself, exactly.
-        let br = Bridge::new(Cfg { n: 64, alpha: 0.7, decay_scale: 0.2, coupling: 0.1, augment: false, square: false, pair_tri: false, quantum: 0 });
+        let br = Bridge::new(Cfg { n: 64, alpha: 0.7, decay_scale: 0.2, coupling: 0.1, augment: false, square: false, pair_tri: false, quantum: 0, phase_tokens: false });
         for s in 0..n_sym() {
             assert_eq!(br.decode_pattern(&br.code_r[s], &br.code_i[s]), s);
         }
     }
     #[test]
+    fn phase_sum_tokens_are_context_sensitive() {
+        // Pair/trigram phase = sum of symbol phases: same final symbol
+        // in different contexts must land in different reservoir states,
+        // and the same context must reproduce exactly.
+        let cfg = Cfg { n: 64, alpha: 2.0, decay_scale: 0.75, coupling: 0.1,
+                        augment: true, square: true, pair_tri: true,
+                        quantum: QPAIR | QBORN, phase_tokens: true };
+        let run = |txt: &str| { let mut b = Bridge::new(cfg);
+            let mut f = vec![]; for c in txt.chars() { f = b.step(sym_id(c)); } f };
+        let a = run("the cat"); let b = run("the cat"); let c = run("a dog");
+        assert_eq!(a.len(), cfg.dim());
+        assert!(a.iter().zip(&b).all(|(x, y)| (x - y).abs() < 1e-12));
+        assert!(a.iter().zip(&c).any(|(x, y)| (x - y).abs() > 1e-6));
+    }
+    #[test]
     fn codebook_patterns_are_distinct() {
         // Cross-correlation well below self-correlation (= n).
-        let br = Bridge::new(Cfg { n: 64, alpha: 0.7, decay_scale: 0.2, coupling: 0.1, augment: false, square: false, pair_tri: false, quantum: 0 });
+        let br = Bridge::new(Cfg { n: 64, alpha: 0.7, decay_scale: 0.2, coupling: 0.1, augment: false, square: false, pair_tri: false, quantum: 0, phase_tokens: false });
         for a in 0..n_sym() { for b in 0..n_sym() { if a != b {
             let mut acc = 0.0;
             for i in 0..64 { acc += br.code_r[a][i] * br.code_r[b][i] + br.code_i[a][i] * br.code_i[b][i]; }
@@ -678,7 +846,7 @@ mod tests {
     #[test]
     fn context_changes_state() {
         // Same last symbol, different history -> different phase state.
-        let cfg = Cfg { n: 64, alpha: 0.7, decay_scale: 0.2, coupling: 0.1, augment: false, square: false, pair_tri: false, quantum: 0 };
+        let cfg = Cfg { n: 64, alpha: 0.7, decay_scale: 0.2, coupling: 0.1, augment: false, square: false, pair_tri: false, quantum: 0, phase_tokens: false };
         let mut b1 = Bridge::new(cfg); let mut b2 = Bridge::new(cfg);
         let mut f1 = vec![]; let mut f2 = vec![];
         for c in "the cat sat".chars() { f1 = b1.step(sym_id(c)); }
@@ -688,7 +856,7 @@ mod tests {
     }
     #[test]
     fn square_and_token_features() {
-        let cfg = Cfg { n: 64, alpha: 2.0, decay_scale: 0.75, coupling: 0.1, augment: true, square: true, pair_tri: true, quantum: 0 };
+        let cfg = Cfg { n: 64, alpha: 2.0, decay_scale: 0.75, coupling: 0.1, augment: true, square: true, pair_tri: true, quantum: 0, phase_tokens: false };
         assert_eq!(cfg.dim(), 6 * 64 + 1);
         let mut b = Bridge::new(cfg);
         let mut f = vec![];
@@ -705,7 +873,7 @@ mod tests {
         for q in [0u8, QPAIR, QBORN, QHAD, QPAIR | QBORN, QENT, QENT | QPAIR,
                   QPAIR | QBORN | QHAD | QENT] {
             let cfg = Cfg { n: 64, alpha: 2.0, decay_scale: 0.75, coupling: 0.1,
-                            augment: true, square: true, pair_tri: true, quantum: q };
+                            augment: true, square: true, pair_tri: true, quantum: q, phase_tokens: false };
             let mut b = Bridge::new(cfg);
             let mut f = vec![];
             for c in "phase forge quantum".chars() { f = b.step(sym_id(c)); }
@@ -713,7 +881,7 @@ mod tests {
             assert!(f.iter().all(|v| v.is_finite()));
         }
         let base = Cfg { n: 64, alpha: 2.0, decay_scale: 0.75, coupling: 0.1,
-                         augment: true, square: true, pair_tri: true, quantum: 0 };
+                         augment: true, square: true, pair_tri: true, quantum: 0, phase_tokens: false };
         let ent = Cfg { quantum: QENT, ..base };
         let (mut b1, mut b2) = (Bridge::new(base), Bridge::new(ent));
         let (mut f1, mut f2) = (vec![], vec![]);
@@ -728,7 +896,7 @@ mod tests {
         // Train on a repeating pattern; next-char accuracy must be high.
         let text: String = "phase forge learns ".repeat(400);
         let ids: Vec<usize> = text.chars().map(sym_id).collect();
-        let cfg = Cfg { n: 64, alpha: 0.7, decay_scale: 0.2, coupling: 0.1, augment: false, square: false, pair_tri: false, quantum: 0 };
+        let cfg = Cfg { n: 64, alpha: 0.7, decay_scale: 0.2, coupling: 0.1, augment: false, square: false, pair_tri: false, quantum: 0, phase_tokens: false };
         let col = collect(cfg, &ids, ids.len() * 70 / 100, ids.len() * 82 / 100);
         let ro = Readout::fit(&col.xtx, &col.xty, 3.0);
         let (t1, _) = accuracy(&ro, &col.test_f, col.dim, &col.test_t);
