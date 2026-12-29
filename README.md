@@ -46,9 +46,9 @@ sampled raw triples+quadruples+quintuples applied live stack-wide
   the next symbol. Training uses licence-clean literature (Project
   Gutenberg public-domain classics plus Americo's own modern books)
   and his Aegis docs/code.
-  - Brain reset, 30 December 2026: learned weights were cleared and
-    training was restarted on the higher-order readout. Only
-    measurements from the reset onward are reported. Generation is still fragmentary, with real word
+  - Higher-order readout (triples+quadruples+quintuples). Only
+    measurements from 30 December 2026 onward are reported. Learned
+    weights and steps carry forward permanently. Generation is still fragmentary, with real word
     fragments: it has learned letter rhythms, not meaning. It cannot
     talk or code — yet. That is the daily work.
   - **Continuous Render→webpage merge** (2026-12-30): the webpage

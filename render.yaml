@@ -10,19 +10,19 @@ services:
     startCommand: python3 render/app.py
     healthCheckPath: /health
     buildFilter:
+      includedPaths:
+        - render/**
+        - render.yaml
       ignoredPaths:
         - render/state.json
         - render/state2.json
-        - docs/**
-        - "*.md"
-        - symbol-bridge/**
     envVars:
       - key: PYTHON_VERSION
         value: "3.12.7"
       - key: GITHUB_TOKEN
         sync: false  # secret, set in dashboard; enables state commits to GitHub
       - key: LEARN_CHUNK
-        value: "5000"
+        value: "50"
       - key: COMMIT_EVERY_SEC
         value: "900"
       # Optional live distillation teacher: free OpenRouter account key

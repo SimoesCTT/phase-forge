@@ -22,34 +22,34 @@ a{color:var(--cyan)}code{background:#0d1220;padding:2px 6px;border-radius:6px}
 </style></head><body><main>
 <p class="small">SIMOESCTT · OLYSSIPO · PURE RUST CORE · THIS PAGE IS A JAVASCRIPT PORT OF THE SAME MODEL</p>
 <h1>Phase Forge<br><span>A phase-based learning system for edge devices.</span></h1>
-<p class="lede">Live stack monitor: real telemetry from the Phase Forge learners on Render 1 and Render 2, polled every 5 seconds. Brain reset, 30 December 2026: learned weights were cleared and training was restarted on the higher-order readout.</p>
+<p class="lede">Live stack monitor: real telemetry from the Phase Forge learners on Render 1 and Render 2, polled every 5 seconds. Learned weights and steps carry forward permanently; state persists in GitHub and reloads on redeploy.</p>
 
 <section class="card"><h2>Live stack monitor</h2>
 <p class="small" id="stack-live">Connecting to Render 1 and Render 2 telemetry…</p>
-<p class="small" id="stack-meta">Merge sync: — · GitHub state: — · Merge retrain every 12 hours (05:22 and 17:22 SGT) · Kaggle scale sweep queued · Embedded brain reset 2026-12-30, flag 915</p>
+<p class="small" id="stack-meta">Merge sync: — · GitHub state: — · Merge retrain every 12 hours (05:22 and 17:22 SGT) · Kaggle scale sweep queued · Embedded brain flag 915</p>
 </section>
 
 <section class="card" style="margin-top:16px"><h2>Higher-order readout, live: triples + quadruples + quintuples</h2>
-<p><b>Brain reset, 30 December 2026:</b> learned weights were cleared and training was restarted on the higher-order readout. Two Render learners on two separate accounts read literature in parallel — four brains each, readout dim 3640 (z + qpair + qborn + 250 sampled raw triples + 250 quadruples + 250 quintuples as phase products). Combinations are not tokens: the continuous phase state superposes them implicitly; the readout measures macroscopic observables of it. Both commit to GitHub with the same token, to separate state files (state.json / state2.json) so they never clobber each other. GitHub is the memory.</p>
+<p>Two Render learners on two separate accounts read literature in parallel — four brains each, readout dim 3640 (z + qpair + qborn + 250 sampled raw triples + 250 quadruples + 250 quintuples as phase products). Combinations are not tokens: the continuous phase state superposes them implicitly; the readout measures macroscopic observables of it. Both commit to GitHub with the same token, to separate state files (state.json / state2.json) so they never clobber each other. GitHub is the memory.</p>
 <div class="stats">
 <div class="stat"><b id="r1-steps">—</b><span>Render 1 total steps learned (SimoesCTT)</span></div>
 <div class="stat"><b id="r2-steps">—</b><span>Render 2 total steps learned (sudoavenzoar)</span></div>
 <div class="stat"><b id="r-brains">8</b><span>parallel brains (both Renders)</span></div>
 <div class="stat"><b id="r-total">—</b><span>combined total steps learned</span></div>
 </div>
-<p class="small" id="r-status">Loading Render learners (dim 3640, qpair+qborn+qtri+qquad+qquint, reset 2026-12-30)…</p>
+<p class="small" id="r-status">Loading Render learners (dim 3640, qpair+qborn+qtri+qquad+qquint)…</p>
 </section>
 
 
 <section class="card" style="margin-top:16px"><h2>The symbol bridge: type to it</h2>
-<p>Symbols into phases, phases into symbols. Every character owns a phasor pattern — one phase per oscillator, from a deterministic hash. Typing injects each character's pattern — and its pair/trigram phase-sum token patterns (token phase = sum of symbol phases) — into a 640-oscillator reservoir with phase-doubled (z²) features plus AERA Quantum qpair+qborn features (tensor-product pair terms and Born-rule |z|² from Americo's CTT Quantum Engine, classical simulation); the rotating, decaying phasors carry the context, and a ridge readout with sampled raw triples+quadruples+quintuples phase products (flag 915, dim 19041; combinations are not tokens — the continuous phase state superposes them implicitly and the readout measures macroscopic observables of it), retrained daily on the licence-clean diet (600-book Gutenberg catalogue rotation, tech/science feeds, Dolly/OpenAssistant teacher dialogue) plus Americo's own books and Aegis text/code (CPU, no GPU, no backprop). <b>Brain reset, 30 December 2026:</b> learned weights were cleared and training was restarted on the higher-order readout; decodes the phase state back into the next character.</p>
+<p>Symbols into phases, phases into symbols. Every character owns a phasor pattern — one phase per oscillator, from a deterministic hash. Typing injects each character's pattern — and its pair/trigram phase-sum token patterns (token phase = sum of symbol phases) — into a 640-oscillator reservoir with phase-doubled (z²) features plus AERA Quantum qpair+qborn features (tensor-product pair terms and Born-rule |z|² from Americo's CTT Quantum Engine, classical simulation); the rotating, decaying phasors carry the context, and a ridge readout with sampled raw triples+quadruples+quintuples phase products (flag 915, dim 19041; combinations are not tokens — the continuous phase state superposes them implicitly and the readout measures macroscopic observables of it), retrained daily on the licence-clean diet (600-book Gutenberg catalogue rotation, tech/science feeds, Dolly/OpenAssistant teacher dialogue) plus Americo's own books and Aegis text/code (CPU, no GPU, no backprop). Learned weights and steps carry forward permanently; the readout decodes the phase state back into the next character.</p>
 <label for="bridge-in">Type here — it predicts the next character live</label>
 <textarea id="bridge-in" rows="3">aegis blocks </textarea>
 <p class="small">Next character, top 5: <b id="bridge-top" style="color:var(--gold)">…</b></p>
-<div><button id="bridge-gen">Generate 160 characters</button> <label class="small" style="margin-left:10px"><input type="checkbox" id="bridge-antiloop" checked> anti-loop decoding</label> <label class="small" style="margin-left:10px">seed <input id="bridge-seed" size="6" placeholder="random" style="width:70px"></label></div>
+<div><button id="bridge-gen">Generate 160 characters</button> <label class="small" style="margin-left:10px"><input type="checkbox" id="bridge-antiloop" checked> anti-loop decoding</label></div>
 <p class="small" id="bridge-out" style="white-space:pre-wrap"></p>
 <p class="small" id="merge-status">Continuous merge: syncing live Render brains…</p>
-<p class="small">Continuous Render→webpage live weights sync (2026-12-30): this page fetches both Render learners' live weights (<code>/weights</code>, int8) every 60 seconds and runs those exact 8 brains locally in your browser, blending their scores with the embedded 640-oscillator flag-915 ridge brain on every character (z-scored blend, Render weight 0.30; measurement of the reset brain follows the first merge retrain). Webpage generation therefore reflects current Render learning within a minute, all day long. If Render is unreachable the page falls back to the embedded brain alone. Live weights sync every 60 seconds; separately, the embedded merge retrain every 12 hours (05:22 and 17:22 SGT) refreshes the embedded brain itself, regression-guarded on held-out books. Generation uses anti-loop decoding by default (2026-12-30): temperature 0.7 sampling over the top-8 blended scores with repetition penalties on recently used words and character trigrams, instead of near-greedy top-5 sampling that locked into attractor loops (“content in the content… said the said…”). Penalties strengthened later the same day (content words ×6.0 over the last 300 chars, character trigrams ×2.0 over the last 160, repeated-word prefixes penalised from 2 letters, consecutive spaces penalised) after loops still recurred. Repetition penalties are balanced to reduce loops without mangling words. Decoding affects generation only; held-out next-character accuracy is unchanged, and the top-5 display still shows raw blended scores. Untick anti-loop for the old near-greedy decoding; enter a seed for reproducible generation.</p>
+<p class="small">Continuous Render→webpage live weights sync (2026-12-30): this page fetches both Render learners' live weights (<code>/weights</code>, int8) every 60 seconds and runs those exact 8 brains locally in your browser, blending their scores with the embedded 640-oscillator flag-915 ridge brain on every character (z-scored blend, Render weight 0.30; measurement follows the first merge retrain). Webpage generation therefore reflects current Render learning within a minute, all day long. If Render is unreachable the page falls back to the embedded brain alone. Live weights sync every 60 seconds; separately, the embedded merge retrain every 12 hours (05:22 and 17:22 SGT) refreshes the embedded brain itself, regression-guarded on held-out books. Generation uses anti-loop decoding by default (2026-12-30): temperature 0.7 sampling over the top-8 blended scores with repetition penalties on recently used words and character trigrams, instead of near-greedy top-5 sampling that locked into attractor loops (“content in the content… said the said…”). Penalties strengthened later the same day (content words ×6.0 over the last 300 chars, character trigrams ×2.0 over the last 160, repeated-word prefixes penalised from 2 letters, consecutive spaces penalised) after loops still recurred. Repetition penalties are balanced to reduce loops without mangling words. Decoding affects generation only; held-out next-character accuracy is unchanged, and the top-5 display still shows raw blended scores. Untick anti-loop for the old near-greedy decoding.</p>
 </section>
 
 <section class="card" style="margin-top:16px"><h2>How it learns</h2>
@@ -57,8 +57,8 @@ a{color:var(--cyan)}code{background:#0d1220;padding:2px 6px;border-radius:6px}
 <p><code>zᵢ ← dᵢ·e<sup>iθᵢ</sup>zᵢ + gᵢ·u + c·e<sup>iφ</sup>zᵢ₋₁</code>, then a smooth soft-clamp keeps amplitudes bounded so phases stay meaningful.</p>
 <p>Learning is synchronisation plus a trained readout. In the Rust core the readout is ridge regression, closed form, one linear solve, then quantised to int8 — the shipped model is a few hundred bytes of head plus regenerable oscillator parameters from a seed. On this page the readout learns online instead, so you can watch it adapt live.</p>
 <h3>Measured, not promised</h3>
-<p class="small">Benchmarks restart from zero with the reset brain; only measurements from 30 December 2026 onward are reported.</p>
-<p class="warn small"><b>Honest limits.</b> Phase Forge is a small phase-based language brain in early training, restarted from zero on 30 December 2026. Generation is currently word fragments, not conversation: it does not yet answer questions, write essays, or code. Benchmarks restart from the reset and only measurements from 30 December 2026 onward are reported. It is not a large language model and not AGI.</p>
+<p class="small">Only measurements from 30 December 2026 onward are reported.</p>
+<p class="warn small"><b>Honest limits.</b> Phase Forge is a small phase-based language brain in early training. Generation is currently word fragments, not conversation: it does not yet answer questions, write essays, or code. Only measurements from 30 December 2026 onward are reported. It is not a large language model and not AGI.</p>
 <p><a href="https://github.com/SimoesCTT/phase-forge">Source on GitHub</a> · <a href="https://simoesctt.github.io/aegis-ai-blocker/">Aegis — the all-in-one AI blocker</a></p>
 <p class="small">© Americo Simoes / OLYSSIPO. Source-Available Licence: individual use open; Linux distros may not package or redistribute without written permission.</p>
 </section>
@@ -102,7 +102,7 @@ async function pollStack(){
     set('r-brains',live.length?live.reduce((a,r)=>a+r.reservoirs,0):'—');
     const ms=document.getElementById('merge-status');
     document.getElementById('stack-meta').textContent=
-      'Merge: '+(ms?ms.textContent:'—')+' · Merge retrain every 12 hours (05:22 and 17:22 SGT) · Kaggle scale sweep queued · Embedded brain reset 2026-12-30, flag 915';
+      'Merge: '+(ms?ms.textContent:'—')+' · Merge retrain every 12 hours (05:22 and 17:22 SGT) · Kaggle scale sweep queued · Embedded brain flag 915';
     const f=r=>r?('healthy · steps '+r.steps.toLocaleString()+' · uptime '+r.uptime_sec+'s · dim '+r.dim+' · '+r.quantum+' · books read '+r.books_read+' of '+(r.book_count||600)+' catalogue · feeds '+r.feed_items_learned+' · teacher '+r.teacher_items_learned):'DOWN / unreachable';
     document.getElementById('stack-live').textContent=
       'Render 1 (SimoesCTT): '+f(rs[0])+' | Render 2 (sudoavenzoar): '+f(rs[1])+
@@ -136,7 +136,7 @@ pollStack();setInterval(pollStack,5000);pollGithubState();setInterval(pollGithub
       document.getElementById('r-brains').textContent=live.reduce(function(a,v){return a+v.reservoirs;},0);
       document.getElementById('r-total').textContent=live.reduce(function(a,v){return a+v.steps;},0).toLocaleString();
       document.getElementById('r-status').textContent=
-        live.length+'/2 Render learners awake · brain reset 2026-12-30 · dim '+
+        live.length+'/2 Render learners awake · dim '+
         live.map(function(v){return v.dim;}).join('/')+' · quantum '+live[0].quantum+
         ' · triples+quadruples+quintuples readout · reading '+live[0].books.join(', ')+'.';
     }
@@ -160,6 +160,7 @@ const BRIDGE = {"alphabet": " abcdefghijklmnopqrstuvwxyz0123456789.,;:!?'-()/\n\
   const raw = atob(BRIDGE.weights_b64);
   const W = new Int8Array(raw.length);
   const GC = 0.73736887808, GS = 0.67549029426; // golden-angle rotation, as in the Rust core
+  const EMBEDDED_ZERO = !W.some(v => v !== 0);
   for (let i=0;i<raw.length;i++) W[i] = raw.charCodeAt(i) << 24 >> 24;
   function phase(sym, osc){
     let h = (Math.imul(sym, 0x9E3779B1) ^ Math.imul(osc, 0x85EBCA6B) ^ 0x27D4EB2F) >>> 0;
@@ -179,14 +180,22 @@ const BRIDGE = {"alphabet": " abcdefghijklmnopqrstuvwxyz0123456789.,;:!?'-()/\n\
     for(let kk=0;kk<k;kk++){
       if(idx===Math.floor(hashUniform(seed,t,kk)*n)%n) idx=(idx+1+k)%n; }
     return idx; }
+  const TUPLE_IDX = {};
+  for (const ord of [3,4,5]) for (const nn of [128, n]){
+    const M = nn === 128 ? 250 : 1000, arr = new Int16Array(M * ord);
+    for (let t = 0; t < M; t++) for (let k = 0; k < ord; k++)
+      arr[t * ord + k] = tupleIndex(t, k, ord, nn);
+    TUPLE_IDX[ord + ':' + nn] = arr;
+  }
   const codeR=[], codeI=[];
   for (let s=0;s<NA;s++){ const r=new Float64Array(n), im=new Float64Array(n);
     for (let i=0;i<n;i++){ const p=phase(s,i); r[i]=Math.cos(p); im[i]=Math.sin(p); }
     codeR.push(r); codeI.push(im); }
   const lo=Math.log(0.02), hi=Math.log(1.2);
-  const theta=[], decay=[];
-  for (let i=0;i<n;i++){ const t=Math.exp(lo+(i/(n-1))*(hi-lo)); theta.push(t);
-    decay.push(Math.min(0.995, Math.max(0.5, 1-BRIDGE.decay_scale*t))); }
+  const thetaC=new Float64Array(n), thetaS=new Float64Array(n), decay=new Float64Array(n);
+  for (let i=0;i<n;i++){ const t=Math.exp(lo+(i/(n-1))*(hi-lo));
+    thetaC[i]=Math.cos(t); thetaS[i]=Math.sin(t);
+    decay[i]=Math.min(0.995, Math.max(0.5, 1-BRIDGE.decay_scale*t)); }
   let zr=new Float64Array(n), zi=new Float64Array(n);
   function symId(c){ const i=A.indexOf(c.toLowerCase()); return i<0?0:i; }
   let hist=[];
@@ -198,6 +207,7 @@ const BRIDGE = {"alphabet": " abcdefghijklmnopqrstuvwxyz0123456789.,;:!?'-()/\n\
     return tokCache.get(tok);
   }
   function step(sym){
+    if (EMBEDDED_ZERO){ hist.push(sym); if(hist.length>2) hist.shift(); return null; }
     const pr=zr.slice(), pi=zi.slice();
     let pair=null, tri=null;
     if (BRIDGE.pair_tri && hist.length>=1){
@@ -217,7 +227,7 @@ const BRIDGE = {"alphabet": " abcdefghijklmnopqrstuvwxyz0123456789.,;:!?'-()/\n\
         if (hist.length>=2) tri=tokPat((hist[hist.length-2]*70+hist[hist.length-1])*70+sym+5000);
       }
     }
-    for (let i=0;i<n;i++){ const prev=i===0?n-1:i-1, ct=Math.cos(theta[i]), st=Math.sin(theta[i]);
+    for (let i=0;i<n;i++){ const prev=i===0?n-1:i-1, ct=thetaC[i], st=thetaS[i];
       let a=decay[i]*(ct*pr[i]-st*pi[i]) + BRIDGE.coupling*(GC*pr[prev]-GS*pi[prev]) + BRIDGE.alpha*codeR[sym][i];
       let b=decay[i]*(st*pr[i]+ct*pi[i]) + BRIDGE.coupling*(GS*pr[prev]+GC*pi[prev]) + BRIDGE.alpha*codeI[sym][i];
       if(pair){ a+=BRIDGE.alpha*0.7*pair[0][i]; b+=BRIDGE.alpha*0.7*pair[1][i]; }
@@ -273,8 +283,9 @@ const BRIDGE = {"alphabet": " abcdefghijklmnopqrstuvwxyz0123456789.,;:!?'-()/\n\
       if (BRIDGE.quantum&flag){ const M=1000;
         const pr=new Float64Array(M), pi=new Float64Array(M),
               cr=new Float64Array(M), ci=new Float64Array(M);
+        const tidx=TUPLE_IDX[ord+':'+n];
         for(let t=0;t<M;t++){ let ar=1, ai=0, br=1, bi=0;
-          for(let k=0;k<ord;k++){ const i=tupleIndex(t,k,ord,n);
+          for(let k=0;k<ord;k++){ const i=tidx[t*ord+k];
             let nr=ar*zr[i]-ai*zi[i]; ai=ar*zi[i]+ai*zr[i]; ar=nr;
             const z2=k===ord-1?-zi[i]:zi[i];
             nr=br*zr[i]-bi*z2; bi=br*z2+bi*zr[i]; br=nr; }
@@ -285,6 +296,10 @@ const BRIDGE = {"alphabet": " abcdefghijklmnopqrstuvwxyz0123456789.,;:!?'-()/\n\
     return f;
   }
   function scores(f){
+    if (EMBEDDED_ZERO){
+      const rs=renderScores();
+      return rs ? zscore(rs) : new Float64Array(NA);
+    }
     const out=new Float64Array(NA);
     for (let i=0;i<f.length;i++){ if(!f[i]) continue;
       const base=i*NA, k=f[i]*BRIDGE.scale;
@@ -306,7 +321,6 @@ const BRIDGE = {"alphabet": " abcdefghijklmnopqrstuvwxyz0123456789.,;:!?'-()/\n\
   const RENDER_HOSTS = ['https://phase-forge.onrender.com',
                         'https://phase-forge-v4h3.onrender.com'];
   let renderBrains = [], mergeSteps = 0, mergeSync = null, mergeHosts = 0, mergeTried = false;
-  const EMBEDDED_ZERO = !W.some(v => v !== 0);
   function RenderBrain(seed, W, scale){
     const N = 128, sh = seed * 0.37;
     const lo = Math.log(0.02), hi = Math.log(1.2);
@@ -326,9 +340,19 @@ const BRIDGE = {"alphabet": " abcdefghijklmnopqrstuvwxyz0123456789.,;:!?'-()/\n\
       codeR.push(r); codeI.push(im);
     }
     this.zr = new Float64Array(N); this.zi = new Float64Array(N);
-    this.reset = () => { this.zr.fill(0); this.zi.fill(0); };
+    this.pr = new Float64Array(N); this.pi = new Float64Array(N);
+    this.f = new Float64Array(W.length / NA); this.out = new Float64Array(NA);
+    // Transposed, pre-scaled weights: feature-major for cache-friendly
+    // scoring (out[s] += f[i] * Wt[i*NA+s]).
+    const dim0 = W.length / NA;
+    this.Wt = new Float32Array(W.length);
+    for (let s2 = 0; s2 < NA; s2++)
+      for (let i = 0; i < dim0; i++)
+        this.Wt[i * NA + s2] = W[s2 * dim0 + i] * scale;
+    this.clearState = () => { this.zr.fill(0); this.zi.fill(0); };
     this.step = (sym) => {
-      const pr = this.zr.slice(), pi = this.zi.slice();
+      const pr = this.pr, pi = this.pi;
+      pr.set(this.zr); pi.set(this.zi);
       for (let i = 0; i < N; i++){
         const prev = i === 0 ? N - 1 : i - 1;
         let a = decay[i] * (ct[i] * pr[i] - st[i] * pi[i])
@@ -341,7 +365,7 @@ const BRIDGE = {"alphabet": " abcdefghijklmnopqrstuvwxyz0123456789.,;:!?'-()/\n\
       }
     };
     this.scores = () => {
-      const N2 = 128, half = 64, dim = W.length / NA, f = new Float64Array(dim);
+      const N2 = 128, half = 64, dim = W.length / NA, f = this.f;
       const zr = this.zr, zi = this.zi;
       f.set(zr); f.set(zi, N2);
       for (let i = 0; i < half; i++){
@@ -358,19 +382,21 @@ const BRIDGE = {"alphabet": " abcdefghijklmnopqrstuvwxyz0123456789.,;:!?'-()/\n\
       if (dim > 640){ const M = dim >= 3640 ? 250 : 1000; let base0 = 640;
         const orders = dim >= 3640 ? [3,4,5] : [3];
         for (const ord of orders){
+          const tidx = TUPLE_IDX[ord + ':128'];
           for (let t = 0; t < M; t++){ let ar=1, ai=0, br=1, bi=0;
-            for (let k = 0; k < ord; k++){ const i = tupleIndex(t,k,ord,N2);
+            for (let k = 0; k < ord; k++){ const i = tidx[t * ord + k];
               let nr=ar*zr[i]-ai*zi[i]; ai=ar*zi[i]+ai*zr[i]; ar=nr;
               const z2=k===ord-1?-zi[i]:zi[i];
               nr=br*zr[i]-bi*z2; bi=br*z2+bi*zr[i]; br=nr; }
             const sc=ord===3?0.25:(ord===4?0.125:0.0625);
             f[base0+t]=ar*sc; f[base0+M+t]=ai*sc; f[base0+2*M+t]=br*sc; f[base0+3*M+t]=bi*sc; }
           base0 += 4*M; } }
-      const out = new Float64Array(NA);
-      for (let s = 0; s < NA; s++){
-        let acc = 0; const base = s * dim;
-        for (let i = 0; i < dim; i++) acc += W[base + i] * f[i];
-        out[s] = acc * scale;
+      const out = this.out, Wt = this.Wt;
+      out.fill(0);
+      for (let i = 0; i < dim; i++){
+        const k = f[i]; if (!k) continue;
+        const base = i * NA;
+        for (let s = 0; s < NA; s++) out[s] += k * Wt[base + s];
       }
       return out;
     };
@@ -405,10 +431,10 @@ const BRIDGE = {"alphabet": " abcdefghijklmnopqrstuvwxyz0123456789.,;:!?'-()/\n\
         mergeSteps.toLocaleString() + ' live steps merged · last sync ' +
         mergeSync.toLocaleTimeString() + ' · blend weight ' + MERGE_W +
         (EMBEDDED_ZERO ? ' · embedded retrain pending, Render brains only' :
-        ' · embedded brain reset 2026-12-30, flag 915 triples+quadruples+quintuples') + '.';
+        ' · embedded brain flag 915 triples+quadruples+quintuples') + '.';
     } else {
       el.textContent = 'Continuous merge: Render unreachable — embedded brain alone ' +
-        '(brain reset 2026-12-30, flag 915). Retrying every 60s.';
+        '(embedded brain flag 915). Retrying every 60s.';
     }
   }
   async function syncRender(){
@@ -437,12 +463,12 @@ const BRIDGE = {"alphabet": " abcdefghijklmnopqrstuvwxyz0123456789.,;:!?'-()/\n\
     if (typeof show === 'function') show();
   }
   function feed(text){ zr.fill(0); zi.fill(0); hist=[]; let f=null;
-    for (const b of renderBrains) b.reset();
+    for (const b of renderBrains) b.clearState();
     for (const c of text){ const s=symId(c); f=step(s);
       for (const b of renderBrains) b.step(s); }
     return f; }
   function top5(text){
-    const f=feed(text||' '); if(!f) return [];
+    const f=feed(text||' ');
     const s=scores(f);
     return [...s.keys()].sort((a,b)=>s[b]-s[a]).slice(0,5)
       .map(i=>[A[i]===' '?'␣':A[i]==='\n'?'↵':A[i], s[i]]);
@@ -484,6 +510,11 @@ const BRIDGE = {"alphabet": " abcdefghijklmnopqrstuvwxyz0123456789.,;:!?'-()/\n\
       counts[w] = (counts[w] || 0) + 1;
     const partial = (text.toLowerCase().match(/([a-z']*)$/) || ['', ''])[1];
     const tail = text.slice(-DECODE.gramWin).toLowerCase();
+    const triCounts = {};
+    for (let j = 0; j + 3 <= tail.length; j++){
+      const g = tail.slice(j, j + 3);
+      triCounts[g] = (triCounts[g] || 0) + 1;
+    }
     for (let i = 0; i < NA; i++){
       const c = A[i];
       if (c === ' ' && text.endsWith(' ')) pen[i] += DECODE.spaceP;
@@ -499,7 +530,7 @@ const BRIDGE = {"alphabet": " abcdefghijklmnopqrstuvwxyz0123456789.,;:!?'-()/\n\
       }
       if (text.length >= 2){
         const tri = (text.slice(-2) + c).toLowerCase();
-        pen[i] += DECODE.gramP * (tail.split(tri).length - 1);
+        pen[i] += DECODE.gramP * (triCounts[tri] || 0);
       }
     }
     return pen;
@@ -508,9 +539,7 @@ const BRIDGE = {"alphabet": " abcdefghijklmnopqrstuvwxyz0123456789.,;:!?'-()/\n\
     let text=inp.value||'aegis blocks ';
     let f=feed(text);
     const anti=document.getElementById('bridge-antiloop').checked;
-    const seedTxt=document.getElementById('bridge-seed').value.trim();
-    const rand = seedTxt === '' ? Math.random
-      : mulberry32(parseInt(seedTxt, 10) || 0);
+    const rand = Math.random;
     for (let k=0;k<160;k++){
       const s=scores(f);
       let adj=s, temp=0.15, topk=5;
@@ -520,7 +549,15 @@ const BRIDGE = {"alphabet": " abcdefghijklmnopqrstuvwxyz0123456789.,;:!?'-()/\n\
         for (let i=0;i<NA;i++) adj[i]=s[i]-pen[i];
         temp=DECODE.temp; topk=DECODE.topk;
       }
-      const idx=[...adj.keys()].sort((a,b)=>adj[b]-adj[a]).slice(0,topk);
+      const idx=[];
+      for (let i=0;i<NA;i++){
+        let j=idx.length;
+        if (j===topk && adj[i]<=adj[idx[j-1]]) continue;
+        idx.push(i);
+        while (j>0 && adj[idx[j]]>adj[idx[j-1]]){
+          const t=idx[j]; idx[j]=idx[j-1]; idx[j-1]=t; j--; }
+        if (idx.length>topk) idx.length=topk;
+      }
       const mx=adj[idx[0]], ex=idx.map(i=>Math.exp((adj[i]-mx)/temp));
       let r=rand()*ex.reduce((a,b)=>a+b,0), pick=idx[0];
       for (let j=0;j<idx.length;j++){ r-=ex[j]; if(r<=0){ pick=idx[j]; break; } }

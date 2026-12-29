@@ -566,12 +566,13 @@ fn learn_text(sh:&Shared,brain:usize,text:&str,label:&str,priority:bool)->usize{
     // sleep 20->100ms with the dim-12640 tuple readout: first live
     // deploy saturated 0.1 CPU and /health timed out / restarted.
     for seg in ids.chunks(20){
-        let _g=LEARN_LOCK.lock().unwrap();
-        let mut b=sh.brains[brain].lock().unwrap();
-        b.source=label.to_string();
-        b.learn_ids(seg);
-        drop(b);
-        std::thread::sleep(Duration::from_millis(40));
+        {
+            let _g=LEARN_LOCK.lock().unwrap();
+            let mut b=sh.brains[brain].lock().unwrap();
+            b.source=label.to_string();
+            b.learn_ids(seg);
+        }
+        std::thread::sleep(Duration::from_millis(20));
     }
     if priority{sh.feed_active.fetch_sub(1,Ordering::SeqCst);}
     n
@@ -1035,7 +1036,7 @@ fn pick_next(read:&HashSet<u32>,start:usize,end:usize,cursor:usize)->Option<usiz
     None // shard exhausted: caller clears shard read set for a new pass
 }
 fn book_learner(sh:Arc<Shared>,bi:usize){
-    let chunk=env_u64("LEARN_CHUNK",200) as usize; // Rust: 80x Python chunk
+    let chunk=(env_u64("LEARN_CHUNK",50) as usize).clamp(1,100); // small chunks: /health must never wait on a 5000-step lock hold
     let shards=2*sh.brains.len();
     let shard=render_slot()*sh.brains.len()+bi;
     let (start,end)=shard_range(shard,shards,BOOKS.len());
@@ -1076,12 +1077,11 @@ fn book_learner(sh:Arc<Shared>,bi:usize){
                 let mut b=sh.brains[bi].lock().unwrap();
                 b.learn_ids(&ids[pos..=pos+chunk]);
                 b.offset=pos+chunk;
-                drop(b);
-                std::thread::sleep(Duration::from_millis(20));
             }
             pos+=chunk;
-            // tiny yield only: Rust loop is the point. Feed priority pause.
-            std::thread::sleep(Duration::from_millis(5)); // duty cycle: leave CPU for HTTP/health on 0.1 CPU
+            // Duty cycle outside all locks: leave CPU for HTTP/health
+            // on the 0.1-CPU free tier.
+            std::thread::sleep(Duration::from_millis(10));
             while sh.feed_active.load(Ordering::SeqCst)>0{
                 std::thread::sleep(Duration::from_millis(50));
             }
@@ -1111,9 +1111,15 @@ fn feed_names()->Vec<String>{
 }
 fn health_json(sh:&Shared)->String{
     let (mut books,mut sources,mut steps)=(Vec::new(),Vec::new(),0u64);
-    for b in &sh.brains{let b=b.lock().unwrap();steps+=b.steps;
-        books.push(format!("\"{}\"",jesc(&b.book)));
-        sources.push(format!("\"{}\"",jesc(&b.source)));}
+    for b in &sh.brains{
+        // /health must answer immediately: never queue behind learning.
+        match b.try_lock(){
+            Ok(b)=>{steps+=b.steps;
+                books.push(format!("\"{}\"",jesc(&b.book)));
+                sources.push(format!("\"{}\"",jesc(&b.source)));}
+            Err(_)=>{books.push("\"learning\"".into());
+                sources.push("\"learning\"".into());}
+        }}
     format!("{{\"ok\":true,\"engine\":\"rust\",\"steps\":{},\"reservoirs\":{},\"quantum\":\"qpair+qborn+qtri+qquad+qquint\",\"dim\":{},\"books\":[{}],\"book_count\":{},\"books_read\":{},\"sources\":[{}],\"feed_items_learned\":{},\"feed_polls\":{},\"feeds\":[{}],\"teacher_items_learned\":{},\"teacher_chars_learned\":{},\"teacher_live_configured\":{},\"teacher\":[\"Dolly-15k dialogue (CC BY-SA-3.0, Hugging Face)\",\"OpenAssistant oasst1 dialogue (Apache-2.0, Hugging Face)\",\"OpenRouter :free live teacher (only if OPENROUTER_API_KEY set)\"],\"uptime_sec\":{}}}",
         steps,sh.brains.len(),DIM,books.join(","),BOOKS.len(),sh.books_read.lock().unwrap().len(),sources.join(","),
         *sh.feed_items.lock().unwrap(),*sh.feed_polls.lock().unwrap(),

@@ -311,10 +311,11 @@ quantum pairings tested in hours instead of overnight CPU.
   `heartbeat/` code and must be deleted by a workflow-scoped token.
 - GitHub remains the memory: Render 1 (SimoesCTT account) commits
   learner state to `render/state.json`; Render 2 (sudoavenzoar
-  account, no token) learns in parallel and does not commit.
-- Fresh brain reset 2026-12-30: state/weights/steps cleared,
-  triples+quadruples+quintuples readout (Render dim 3640 at
-  250 sampled tuples/order for free-tier CPU; embedded flag 915).
+  account, same GitHub token) commits to `render/state2.json`.
+- Higher-order readout: triples+quadruples+quintuples (Render dim
+  3640 at 250 sampled tuples/order for free-tier CPU; embedded flag
+  915). Learned weights/steps carry forward permanently; state files
+  persist in GitHub and reload on redeploy.
 
 ## 11. Signal core (heritage)
 
@@ -327,9 +328,8 @@ Workspace crates: `phase-core` (complex tensors), `phase-autodiff`
 
 ## 12. Benchmarks
 
-Brain reset, 30 December 2026: learned weights were cleared and
-training was restarted on the higher-order readout. Only
-measurements from the reset onward are reported, decided against
+Higher-order readout (triples+quadruples+quintuples). Only
+measurements from 30 December 2026 onward are reported, decided against
 n-gram baselines with honest numbers.
 
 ## 13. How to run it
