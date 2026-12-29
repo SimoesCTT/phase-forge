@@ -359,6 +359,12 @@ codebooks, learned state and architecture are covered, not just code.
 Commercial use is quote-first via amexsimoes@gmail.com. A licence is a
 legal hook, not physical clone prevention — stated plainly.
 
+**Copyright © 2026 Americo Simoes (OLYSSIPO / SimoesCTT). All rights
+reserved.** Full notice, reservation of rights and dated record:
+[`COPYRIGHT.md`](COPYRIGHT.md). No rights are granted by access,
+download or viewing the demo; no patent or trademark licence is
+implied, and notices must not be removed.
+
 ## 15. Honest limits
 
 - **It cannot talk yet.** Generation is word-fragment gibberish with
