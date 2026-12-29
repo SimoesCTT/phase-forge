@@ -1,3 +1,5 @@
+// Copyright © 2026 Americo Simoes (OLYSSIPO / SimoesCTT). All rights reserved.
+// Phase Forge Source-Available Licence 1.0 — see LICENSE / COPYRIGHT.md. Not open source.
 //! Phase Forge Render learner — Rust core (2026-12-29).
 //! Same maths/state/endpoints/diet as render/app.py (Python), but the
 //! learning loop, HTTP server and bookkeeping run in Rust: thousands
