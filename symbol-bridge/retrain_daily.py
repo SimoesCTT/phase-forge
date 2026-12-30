@@ -284,8 +284,14 @@ def main():
     # Dual ridge (2026-12-30): primal XtX at dim 19041 is infeasible
     # scalar; dump feature rows, solve alpha=(XX^T+lambda I)^-1 Y in
     # numpy BLAS (dual_ridge.py), same weights.json format.
-    env = dict(os.environ, PF_DUAL_DUMP="1")
-    print("+ PF_DUAL_DUMP=1", " ".join(cmd), flush=True)
+    # Keep an evenly spaced 30% of eligible rows (~20k at current diet
+    # size): at keep_frac=1 the dual Gram is rows^2 f64 (64,662 rows
+    # -> 33GB, measured 2026-12-31) and the solve is infeasible.
+    # PF_DUAL_KEEP_FRAC in the environment overrides.
+    env = dict(os.environ, PF_DUAL_DUMP="1",
+               PF_DUAL_KEEP_FRAC=os.environ.get("PF_DUAL_KEEP_FRAC", "0.3"))
+    print("+ PF_DUAL_DUMP=1 PF_DUAL_KEEP_FRAC=" + env["PF_DUAL_KEEP_FRAC"],
+          " ".join(cmd), flush=True)
     proc = subprocess.run(cmd, cwd=HERE, capture_output=True, text=True, env=env)
     print(proc.stdout)
     if proc.returncode != 0:

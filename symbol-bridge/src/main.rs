@@ -1073,6 +1073,15 @@ fn main() {
         let tng = Instant::now();
         let ng = Ngram::train(&lit_ids);
         for (b, it, _) in &items { println!("SEMANTICS baseline ngram4 {} {:.4} elapsed {:?}", b, ng.cloze_accuracy(it), tng.elapsed()); }
+        // Guard (2026-12-31): corpus/literature-train.txt is a local
+        // corpus, not in the repo. Without it the word-frequency table
+        // is empty, every cloze item list is n=0, and the horizon fit
+        // below would run a scalar Cholesky on a zero matrix at
+        // dim>10k for hours to measure nothing. Report and stop.
+        if lit_ids.is_empty() || items.iter().all(|(_, it, _)| it.is_empty()) {
+            println!("SEMANTICS skipped: literature corpus missing or no cloze items (lit_chars={})", lit_ids.len());
+            return;
+        }
         if std::env::args().any(|a| a == "--horizon") {
             let decay = decays[0];
             let coupling: f64 = arg("--coupling=").and_then(|v| v.parse().ok()).unwrap_or(0.10);
