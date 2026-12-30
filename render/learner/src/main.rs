@@ -427,8 +427,13 @@ impl Brain {
     fn learn_char(&mut self, sym: usize, nxt: usize) {
         self.step(sym);
         let mut f=[0.0;DIM]; self.features(&mut f);
-        let sc=self.scores(&f);
-        let pred=(0..NSYM).max_by(|&a,&b|sc[a].partial_cmp(&sc[b]).unwrap()).unwrap();
+        let mut sc=self.scores(&f);
+        if sc.iter().any(|v|!v.is_finite()){
+            for v in self.w.iter_mut(){ if !v.is_finite(){*v=0.0;} }
+            sc=self.scores(&f);
+            for v in sc.iter_mut(){ if !v.is_finite(){*v=0.0;} }
+        }
+        let pred=(0..NSYM).max_by(|&a,&b|sc[a].total_cmp(&sc[b])).unwrap();
         if pred==nxt { self.correct+=1; }
         let norm: f64 = f.iter().map(|x|x*x).sum::<f64>()+1.0;
         for s in 0..NSYM {
@@ -462,7 +467,7 @@ struct Shared {
     started: u64,
 }
 impl Shared {
-    fn total_steps(&self)->u64{ self.brains.iter().map(|b|b.lock().unwrap().steps).sum() }
+    fn total_steps(&self)->u64{ self.brains.iter().map(|b|b.lock().unwrap_or_else(|e|e.into_inner()).steps).sum() }
 }
 fn trunc(s:&str,n:usize)->&str{let mut e=s.len().min(n);while e>0&&!s.is_char_boundary(e){e-=1;}&s[..e]}
 fn sha16(s:&str)->String{ // FNV-1a hex, dedupe only (not security)
@@ -482,7 +487,7 @@ static FETCH_LOCK: Mutex<()> = Mutex::new(());
 static LEARN_LOCK: Mutex<()> = Mutex::new(()); // one learner at a time: 0.1 CPU, health must breathe
 static BOOK_TURN: AtomicUsize = AtomicUsize::new(0); // round-robin: no brain starves
 fn run_fetch(url:&str, post:Option<&str>, headers:&[String]) -> Option<String> {
-    let _guard = FETCH_LOCK.lock().unwrap(); // serialize HTTPS subprocesses: free-tier memory
+    let _guard = FETCH_LOCK.lock().unwrap_or_else(|e|e.into_inner()); // serialize HTTPS subprocesses: free-tier memory
     let mut cmd=Command::new("curl");
     cmd.args(["-sL","--max-time","60","-A",
         "phase-forge-render (licence-clean learner; +https://simoesctt.github.io/phase-forge/)"]);
@@ -516,7 +521,7 @@ fn host_of(url:&str)->String{
 fn robots_allow(sh:&Shared,url:&str)->bool{
     let host=host_of(url);
     {
-        let cache=sh.robots.lock().unwrap();
+        let cache=sh.robots.lock().unwrap_or_else(|e|e.into_inner());
         if let Some(r)=cache.get(&host){ return check_robots(r,url); }
     }
     let rules=run_fetch(&format!("https://{}/robots.txt",host),None,&[]).map(|txt|{
@@ -533,7 +538,7 @@ fn robots_allow(sh:&Shared,url:&str)->bool{
         } dis
     });
     let ok=check_robots(&rules,url);
-    sh.robots.lock().unwrap().insert(host,rules);
+    sh.robots.lock().unwrap_or_else(|e|e.into_inner()).insert(host,rules);
     ok
 }
 fn check_robots(rules:&Option<Vec<String>>,url:&str)->bool{
@@ -569,8 +574,8 @@ fn learn_text(sh:&Shared,brain:usize,text:&str,label:&str,priority:bool)->usize{
     // deploy saturated 0.1 CPU and /health timed out / restarted.
     for seg in ids.chunks(20){
         {
-            let _g=LEARN_LOCK.lock().unwrap();
-            let mut b=sh.brains[brain].lock().unwrap();
+            let _g=LEARN_LOCK.lock().unwrap_or_else(|e|e.into_inner());
+            let mut b=sh.brains[brain].lock().unwrap_or_else(|e|e.into_inner());
             b.source=label.to_string();
             b.learn_ids(seg);
         }
@@ -691,7 +696,7 @@ fn load_state(sh:&Shared){
             }
             None=>json_nums_after(&full,"W"),
         };
-        let mut b=sh.brains[bi].lock().unwrap();
+        let mut b=sh.brains[bi].lock().unwrap_or_else(|e|e.into_inner());
         if w.len()>=NSYM*DIM{ b.w=w[..NSYM*DIM].to_vec(); }
         else if !w.is_empty(){ // migrate narrower readout (e.g. dim-640
             // pre-QTRI state) by zero-pad per row: every learned weight
@@ -709,19 +714,19 @@ fn load_state(sh:&Shared){
     if let Some(i)=txt.find("\"feed_seen\""){
         let end=txt[i..].find(']').map(|j|i+j).unwrap_or(txt.len());
         let seen:HashSet<String>=json_strs(&txt[i..end]).into_iter().skip(1).collect();
-        *sh.feed_seen.lock().unwrap()=seen;
+        *sh.feed_seen.lock().unwrap_or_else(|e|e.into_inner())=seen;
     }
     if let Some(i)=txt.find("\"books_read\""){
         let end=txt[i..].find(']').map(|j|i+j).unwrap_or(txt.len());
-        let mut read=sh.books_read.lock().unwrap();
+        let mut read=sh.books_read.lock().unwrap_or_else(|e|e.into_inner());
         for n in json_nums_after(&txt[i..end],"books_read"){ read.insert(n as u32); }
     }
-    *sh.feed_items.lock().unwrap()=json_u64(&txt,"feed_items_learned").unwrap_or(0);
+    *sh.feed_items.lock().unwrap_or_else(|e|e.into_inner())=json_u64(&txt,"feed_items_learned").unwrap_or(0);
     if let Some(t)=txt.split("\"teacher\"").nth(1){
-        if let Some(v)=json_u64(t,"dolly_offset"){*sh.t_dolly.lock().unwrap()=(v as usize)%15011;}
-        if let Some(v)=json_u64(t,"oasst_offset"){*sh.t_oasst.lock().unwrap()=(v as usize)%84437;}
-        *sh.t_items.lock().unwrap()=json_u64(t,"items_learned").unwrap_or(0);
-        *sh.t_chars.lock().unwrap()=json_u64(t,"chars_learned").unwrap_or(0);
+        if let Some(v)=json_u64(t,"dolly_offset"){*sh.t_dolly.lock().unwrap_or_else(|e|e.into_inner())=(v as usize)%15011;}
+        if let Some(v)=json_u64(t,"oasst_offset"){*sh.t_oasst.lock().unwrap_or_else(|e|e.into_inner())=(v as usize)%84437;}
+        *sh.t_items.lock().unwrap_or_else(|e|e.into_inner())=json_u64(t,"items_learned").unwrap_or(0);
+        *sh.t_chars.lock().unwrap_or_else(|e|e.into_inner())=json_u64(t,"chars_learned").unwrap_or(0);
     }
     println!("resumed from GitHub {}: steps={}",state_path(),sh.total_steps());
 }
@@ -733,22 +738,22 @@ fn commit_state(sh:&Shared)->bool{
     let api=format!("https://api.github.com/repos/{}/contents/{}",REPO,state_path());
     let cur=run_fetch(&api,None,&headers).unwrap_or_default();
     let sha=field_str(&cur,"sha").unwrap_or_default();
-    let seen:Vec<String>={let s=sh.feed_seen.lock().unwrap();
+    let seen:Vec<String>={let s=sh.feed_seen.lock().unwrap_or_else(|e|e.into_inner());
         let mut v:Vec<String>=s.iter().cloned().collect();v.sort();
         v.into_iter().rev().take(4000).collect()};
     // Take LEARN_LOCK first: no learner can then hold a brain lock,
     // so serialising state never starves behind book learning.
-    let brains:Vec<String>={let _g=LEARN_LOCK.lock().unwrap();
+    let brains:Vec<String>={let _g=LEARN_LOCK.lock().unwrap_or_else(|e|e.into_inner());
         sh.brains.iter()
-        .map(|b|brain_state_json(&b.lock().unwrap(),true)).collect()};
-    let read:Vec<String>={let s=sh.books_read.lock().unwrap();
+        .map(|b|brain_state_json(&b.lock().unwrap_or_else(|e|e.into_inner()),true)).collect()};
+    let read:Vec<String>={let s=sh.books_read.lock().unwrap_or_else(|e|e.into_inner());
         let mut v:Vec<u32>=s.iter().cloned().collect();v.sort();
         v.iter().map(|x|x.to_string()).collect()};
     let st=format!("{{\"reservoirs\":{},\"steps\":{},\"engine\":\"rust\",\"books_read\":[{}],\"brains\":[{}],\"feed_seen\":[{}],\"feed_items_learned\":{},\"teacher\":{{\"dolly_offset\":{},\"oasst_offset\":{},\"items_learned\":{},\"chars_learned\":{}}}}}",
         sh.brains.len(),sh.total_steps(),read.join(","),brains.join(","),
         seen.iter().map(|x|format!("\"{}\"",x)).collect::<Vec<_>>().join(","),
-        *sh.feed_items.lock().unwrap(),*sh.t_dolly.lock().unwrap(),
-        *sh.t_oasst.lock().unwrap(),*sh.t_items.lock().unwrap(),*sh.t_chars.lock().unwrap());
+        *sh.feed_items.lock().unwrap_or_else(|e|e.into_inner()),*sh.t_dolly.lock().unwrap_or_else(|e|e.into_inner()),
+        *sh.t_oasst.lock().unwrap_or_else(|e|e.into_inner()),*sh.t_items.lock().unwrap_or_else(|e|e.into_inner()),*sh.t_chars.lock().unwrap_or_else(|e|e.into_inner()));
     let payload=format!("{{\"message\":\"render: phase AI learned (Rust core), state committed [skip ci]\",\"content\":\"{}\",\"branch\":\"main\"{}}}",
         b64(st.as_bytes()), if sha.is_empty(){String::new()}else{format!(",\"sha\":\"{}\"",sha)});
     // PUT via curl (run_fetch POSTs; GitHub contents update needs PUT)
@@ -758,13 +763,15 @@ fn commit_state(sh:&Shared)->bool{
         "--data-binary","@-", &api])
         .stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null())
         .spawn().ok();
+    let mut resp=String::new();
     let ok=match child{
         Some(mut c)=>{let _=c.stdin.as_mut().unwrap().write_all(payload.as_bytes());
             drop(c.stdin.take());
-            c.wait_with_output().map(|o|String::from_utf8_lossy(&o.stdout).contains("\"commit\"")).unwrap_or(false)}
+            c.wait_with_output().map(|o|{resp=String::from_utf8_lossy(&o.stdout).into_owned();resp.contains("\"commit\"")}).unwrap_or(false)}
         None=>false};
+    if !ok{ println!("state commit FAILED resp={}", &resp.chars().take(300).collect::<String>()); }
     if ok{
-        let mut b=sh.brains[0].lock().unwrap(); b.commits+=1;
+        let mut b=sh.brains[0].lock().unwrap_or_else(|e|e.into_inner()); b.commits+=1;
         println!("state committed to GitHub (steps={})",sh.total_steps());
     }
     ok
@@ -820,7 +827,7 @@ fn extra_items(sh:&Shared)->Vec<(String,String,String,String)>{
                     "Wikipedia featured".into(),ex.clone()));
             }
         }
-    } else { sh.feed_errors.lock().unwrap()
+    } else { sh.feed_errors.lock().unwrap_or_else(|e|e.into_inner())
         .insert("Wikipedia featured".into(),"fetch failed".into()); }
     // Europe PMC CC-BY AI papers
     let q="%28%22machine%20learning%22%20OR%20%22artificial%20intelligence%22%29%20AND%20OPEN_ACCESS%3AY%20AND%20LICENSE%3A%22cc%20by%22";
@@ -862,44 +869,44 @@ fn feed_learner(sh:Arc<Shared>){
         for (name,url,_lic) in FEEDS{
             match fetch_text(&sh,url){
                 Ok(xml)=>{
-                    sh.feed_errors.lock().unwrap().remove(*name);
+                    sh.feed_errors.lock().unwrap_or_else(|e|e.into_inner()).remove(*name);
                     for (guid,title,summary) in parse_feed(&xml).into_iter().take(5){
                         if budget<=0{break;}
                         let h=sha16(&format!("{}|{}",name,guid));
-                        {let mut seen=sh.feed_seen.lock().unwrap();
+                        {let mut seen=sh.feed_seen.lock().unwrap_or_else(|e|e.into_inner());
                          if seen.contains(&h){continue;} seen.insert(h);}
                         let text=format!("\n{}: {}. {}\n",name,title,summary);
                         let text=trunc(&text,1500);
                         budget-=text.len() as i64;
                         let bi=turn%sh.brains.len(); turn+=1;
                         let n=learn_text(&sh,bi,text,&format!("feed:{}",name),true);
-                        *sh.feed_items.lock().unwrap()+=1;
-                        *sh.feed_chars.lock().unwrap()+=n as u64;
+                        *sh.feed_items.lock().unwrap_or_else(|e|e.into_inner())+=1;
+                        *sh.feed_chars.lock().unwrap_or_else(|e|e.into_inner())+=n as u64;
                         println!("[feed] {} -> brain{} items={} total={}",name,bi,
-                            *sh.feed_items.lock().unwrap(),sh.total_steps());
+                            *sh.feed_items.lock().unwrap_or_else(|e|e.into_inner()),sh.total_steps());
                     }
                 }
-                Err(e)=>{sh.feed_errors.lock().unwrap().insert(name.to_string(),e);}
+                Err(e)=>{sh.feed_errors.lock().unwrap_or_else(|e|e.into_inner()).insert(name.to_string(),e);}
             }
             std::thread::sleep(Duration::from_secs(2));
         }
         for (name,guid,title,summary) in extra_items(&sh){
             if budget<=0{break;}
             let h=sha16(&format!("{}|{}",name,guid));
-            {let mut seen=sh.feed_seen.lock().unwrap();
+            {let mut seen=sh.feed_seen.lock().unwrap_or_else(|e|e.into_inner());
              if seen.contains(&h){continue;} seen.insert(h);}
             let text=format!("\n{}: {}. {}\n",name,title,summary);
             let text=trunc(&text,1500);
             budget-=text.len() as i64;
             let bi=turn%sh.brains.len(); turn+=1;
             let n=learn_text(&sh,bi,text,&format!("feed:{}",name),true);
-            *sh.feed_items.lock().unwrap()+=1;
-            *sh.feed_chars.lock().unwrap()+=n as u64;
+            *sh.feed_items.lock().unwrap_or_else(|e|e.into_inner())+=1;
+            *sh.feed_chars.lock().unwrap_or_else(|e|e.into_inner())+=n as u64;
         }
         for (label,url) in CODE_TEXTS{
             if let Ok(text)=fetch_text(&sh,url){
                 let h=sha16(&text);
-                {let mut seen=sh.feed_seen.lock().unwrap();
+                {let mut seen=sh.feed_seen.lock().unwrap_or_else(|e|e.into_inner());
                  if seen.contains(&h){continue;} seen.insert(h);}
                 let bi=turn%sh.brains.len(); turn+=1;
                 learn_text(&sh,bi,trunc(&text,20000),
@@ -907,9 +914,9 @@ fn feed_learner(sh:Arc<Shared>){
                 println!("[code] {} -> brain{} total={}",label,bi,sh.total_steps());
             }
         }
-        *sh.feed_polls.lock().unwrap()+=1;
-        *sh.feed_last.lock().unwrap()=now();
-        {let mut seen=sh.feed_seen.lock().unwrap();
+        *sh.feed_polls.lock().unwrap_or_else(|e|e.into_inner())+=1;
+        *sh.feed_last.lock().unwrap_or_else(|e|e.into_inner())=now();
+        {let mut seen=sh.feed_seen.lock().unwrap_or_else(|e|e.into_inner());
          if seen.len()>8000{let keep:Vec<String>=seen.iter().cloned().collect();
             *seen=keep.into_iter().rev().take(4000).collect();}}
         std::thread::sleep(Duration::from_secs(poll));
@@ -932,14 +939,14 @@ fn openrouter_teacher(sh:&Shared)->Option<String>{
     if key.is_empty(){return None;}
     let model=env("TEACHER_MODEL","openrouter/free");
     if model!="openrouter/free" && !model.ends_with(":free"){
-        sh.t_errors.lock().unwrap().insert("openrouter".into(),
+        sh.t_errors.lock().unwrap_or_else(|e|e.into_inner()).insert("openrouter".into(),
             format!("refused non-free model {}",model));
         return None;
     }
     let topic=TOPICS[((now()/3600) as usize+shift())%TOPICS.len()];
     let payload=format!("{{\"model\":\"{}\",\"max_tokens\":400,\"temperature\":0.8,\"messages\":[{{\"role\":\"system\",\"content\":\"Write a short natural teaching dialogue, alternating lines starting 'user:' and 'assistant:'. No preamble.\"}},{{\"role\":\"user\",\"content\":\"A dialogue about {}. Six to ten exchanges.\"}}]}}",
         jesc(&model),topic);
-    *sh.t_live_calls.lock().unwrap()+=1;
+    *sh.t_live_calls.lock().unwrap_or_else(|e|e.into_inner())+=1;
     let txt=run_fetch("https://openrouter.ai/api/v1/chat/completions",Some(&payload),
         &[format!("Authorization: Bearer {}",key),"Content-Type: application/json".into()])?;
     field_str(&txt,"content").map(|t|trunc(&t,3000).to_string())
@@ -952,11 +959,11 @@ fn teacher_learner(sh:Arc<Shared>){
         let mut budget=env_u64("TEACHER_CHAR_BUDGET",45000) as i64; // Rust: 10x
         let rows=env_u64("TEACHER_ROWS",20) as usize; // Rust: 10x rows/cycle
         let mut texts:Vec<(String,String)>=Vec::new();
-        let off=*sh.t_dolly.lock().unwrap();
+        let off=*sh.t_dolly.lock().unwrap_or_else(|e|e.into_inner());
         match hf_rows(&sh,"databricks/databricks-dolly-15k",off,rows){
             Ok((txt,total))=>{
-                *sh.t_dolly.lock().unwrap()=(off+rows)%(if total>0{total as usize}else{15011});
-                sh.t_errors.lock().unwrap().remove("dolly");
+                *sh.t_dolly.lock().unwrap_or_else(|e|e.into_inner())=(off+rows)%(if total>0{total as usize}else{15011});
+                sh.t_errors.lock().unwrap_or_else(|e|e.into_inner()).remove("dolly");
                 for chunk in txt.split("\"instruction\"").skip(1){
                     let full=format!("\"instruction\"{}",chunk);
                     if let (Some(q),Some(a))=(json_strs(&full).get(1).cloned(),
@@ -968,13 +975,13 @@ fn teacher_learner(sh:Arc<Shared>){
                     }
                 }
             }
-            Err(e)=>{sh.t_errors.lock().unwrap().insert("dolly".into(),e);}
+            Err(e)=>{sh.t_errors.lock().unwrap_or_else(|e|e.into_inner()).insert("dolly".into(),e);}
         }
-        let off=*sh.t_oasst.lock().unwrap();
+        let off=*sh.t_oasst.lock().unwrap_or_else(|e|e.into_inner());
         match hf_rows(&sh,"OpenAssistant/oasst1",off,rows*8){
             Ok((txt,total))=>{
-                *sh.t_oasst.lock().unwrap()=(off+rows*8)%(if total>0{total as usize}else{84437});
-                sh.t_errors.lock().unwrap().remove("oasst");
+                *sh.t_oasst.lock().unwrap_or_else(|e|e.into_inner())=(off+rows*8)%(if total>0{total as usize}else{84437});
+                sh.t_errors.lock().unwrap_or_else(|e|e.into_inner()).remove("oasst");
                 let mut kept=0;
                 for chunk in txt.split("\"text\"").skip(1){
                     if kept>=rows{break;}
@@ -991,13 +998,13 @@ fn teacher_learner(sh:Arc<Shared>){
                     }
                 }
             }
-            Err(e)=>{sh.t_errors.lock().unwrap().insert("oasst".into(),e);}
+            Err(e)=>{sh.t_errors.lock().unwrap_or_else(|e|e.into_inner()).insert("oasst".into(),e);}
         }
         if now()-last_live>=3600{
             last_live=now();
             if let Some(live)=openrouter_teacher(&sh){
                 texts.insert(0,("teacher:openrouter-free".into(),format!("\n{}\n",live)));
-                *sh.t_live_items.lock().unwrap()+=1;
+                *sh.t_live_items.lock().unwrap_or_else(|e|e.into_inner())+=1;
             }
         }
         for (label,text) in texts{
@@ -1006,12 +1013,12 @@ fn teacher_learner(sh:Arc<Shared>){
             budget-=text.len() as i64;
             let bi=turn%sh.brains.len(); turn+=1;
             let n=learn_text(&sh,bi,text,&label,true);
-            *sh.t_items.lock().unwrap()+=1;
-            *sh.t_chars.lock().unwrap()+=n as u64;
+            *sh.t_items.lock().unwrap_or_else(|e|e.into_inner())+=1;
+            *sh.t_chars.lock().unwrap_or_else(|e|e.into_inner())+=n as u64;
         }
-        *sh.t_cycles.lock().unwrap()+=1;
-        *sh.t_last.lock().unwrap()=now();
-        println!("[teacher] items={} total={}",*sh.t_items.lock().unwrap(),sh.total_steps());
+        *sh.t_cycles.lock().unwrap_or_else(|e|e.into_inner())+=1;
+        *sh.t_last.lock().unwrap_or_else(|e|e.into_inner())=now();
+        println!("[teacher] items={} total={}",*sh.t_items.lock().unwrap_or_else(|e|e.into_inner()),sh.total_steps());
         std::thread::sleep(Duration::from_secs(every));
     }
 }
@@ -1045,7 +1052,7 @@ fn book_learner(sh:Arc<Shared>,bi:usize){
     let shards=2*sh.brains.len();
     let shard=render_slot()*sh.brains.len()+bi;
     let (start,end)=shard_range(shard,shards,BOOKS.len());
-    let mut cursor={let b=sh.brains[bi].lock().unwrap();
+    let mut cursor={let b=sh.brains[bi].lock().unwrap_or_else(|e|e.into_inner());
         if b.catalogue_idx>=start as i64 && (b.catalogue_idx as usize)<end{
             b.catalogue_idx as usize
         }else if end>start{
@@ -1053,7 +1060,7 @@ fn book_learner(sh:Arc<Shared>,bi:usize){
             start+((b.steps/400000) as usize)%(end-start)
         }else{start}};
     loop{
-        let idx={let mut read=sh.books_read.lock().unwrap();
+        let idx={let mut read=sh.books_read.lock().unwrap_or_else(|e|e.into_inner());
             match pick_next(&read,start,end,cursor){
                 Some(i)=>i,
                 None=>{ // shard exhausted: new pass over this shard only
@@ -1063,8 +1070,8 @@ fn book_learner(sh:Arc<Shared>,bi:usize){
                 }}};
         cursor=if idx+1<end{idx+1}else{start};
         let (gid,title)=BOOKS[idx];
-        sh.books_read.lock().unwrap().insert(gid);
-        let resume_offset={let mut b=sh.brains[bi].lock().unwrap();
+        sh.books_read.lock().unwrap_or_else(|e|e.into_inner()).insert(gid);
+        let resume_offset={let mut b=sh.brains[bi].lock().unwrap_or_else(|e|e.into_inner());
             let same=b.book_id==gid;
             b.book=title.to_string(); b.source=format!("book:{}",title);
             b.book_id=gid; b.catalogue_idx=idx as i64;
@@ -1085,8 +1092,8 @@ fn book_learner(sh:Arc<Shared>,bi:usize){
                 std::thread::sleep(Duration::from_millis(20));
             }
             {
-                let _g=LEARN_LOCK.lock().unwrap();
-                let mut b=sh.brains[bi].lock().unwrap();
+                let _g=LEARN_LOCK.lock().unwrap_or_else(|e|e.into_inner());
+                let mut b=sh.brains[bi].lock().unwrap_or_else(|e|e.into_inner());
                 b.learn_ids(&ids[pos..=pos+chunk]);
                 b.offset=pos+chunk;
             }
@@ -1099,12 +1106,12 @@ fn book_learner(sh:Arc<Shared>,bi:usize){
                 std::thread::sleep(Duration::from_millis(50));
             }
         }
-        sh.brains[bi].lock().unwrap().offset=0;
+        sh.brains[bi].lock().unwrap_or_else(|e|e.into_inner()).offset=0;
     }
 }
 fn committer(sh:Arc<Shared>){
     let every=env_u64("COMMIT_EVERY_SEC",900);
-    let mut last=now(); // first commit after full cycle (redeploy loop guard)
+    let mut last=now().saturating_sub(every.saturating_sub(180)); // first commit ~3min; state files build-filter ignored
     loop{
         if now()-last>=every{
             if commit_state(&sh){last=now();}
@@ -1129,7 +1136,7 @@ fn health_json(sh:&Shared)->String{
     let (mut books,mut sources)=(Vec::new(),Vec::new());
     // Monotonic total: cache last-seen per-brain steps so a busy brain
     // never makes the reported total go backwards.
-    let mut cache=sh.steps_cache.lock().unwrap();
+    let mut cache=sh.steps_cache.lock().unwrap_or_else(|e|e.into_inner());
     for (i,b) in sh.brains.iter().enumerate(){
         // /health must answer immediately: never queue behind learning.
         match b.try_lock(){
@@ -1140,30 +1147,30 @@ fn health_json(sh:&Shared)->String{
                 sources.push("\"learning\"".into());}
         }}
     let steps:u64=cache.iter().sum(); drop(cache);
-    format!("{{\"ok\":true,\"engine\":\"rust\",\"steps\":{},\"reservoirs\":{},\"quantum\":\"qpair+qborn+qtri+qquad+qquint\",\"dim\":{},\"books\":[{}],\"book_count\":{},\"books_read\":{},\"sources\":[{}],\"feed_items_learned\":{},\"feed_polls\":{},\"feeds\":[{}],\"teacher_items_learned\":{},\"teacher_chars_learned\":{},\"teacher_live_configured\":{},\"teacher\":[\"Dolly-15k dialogue (CC BY-SA-3.0, Hugging Face)\",\"OpenAssistant oasst1 dialogue (Apache-2.0, Hugging Face)\",\"OpenRouter :free live teacher (only if OPENROUTER_API_KEY set)\"],\"uptime_sec\":{}}}",
-        steps,sh.brains.len(),DIM,books.join(","),BOOKS.len(),sh.books_read.lock().unwrap().len(),sources.join(","),
-        *sh.feed_items.lock().unwrap(),*sh.feed_polls.lock().unwrap(),
+    format!("{{\"ok\":true,\"engine\":\"rust\",\"steps\":{},\"reservoirs\":{},\"quantum\":\"qpair+qborn+qtri+qquad+qquint\",\"dim\":{},\"books\":[{}],\"book_count\":{},\"books_read\":{},\"sources\":[{}],\"feed_items_learned\":{},\"feed_polls\":{},\"feeds\":[{}],\"teacher_items_learned\":{},\"teacher_chars_learned\":{},\"teacher_live_configured\":{},\"teacher\":[\"Dolly-15k dialogue (CC BY-SA-3.0, Hugging Face)\",\"OpenAssistant oasst1 dialogue (Apache-2.0, Hugging Face)\",\"OpenRouter :free live teacher (only if OPENROUTER_API_KEY set)\"],\"uptime_sec\":{},\"token_configured\":{},\"state_path\":\"{}\"}}",
+        steps,sh.brains.len(),DIM,books.join(","),BOOKS.len(),sh.books_read.lock().unwrap_or_else(|e|e.into_inner()).len(),sources.join(","),
+        *sh.feed_items.lock().unwrap_or_else(|e|e.into_inner()),*sh.feed_polls.lock().unwrap_or_else(|e|e.into_inner()),
         feed_names().iter().map(|f|format!("\"{}\"",f)).collect::<Vec<_>>().join(","),
-        *sh.t_items.lock().unwrap(),*sh.t_chars.lock().unwrap(),
-        !env("OPENROUTER_API_KEY","").is_empty(),now()-sh.started)
+        *sh.t_items.lock().unwrap_or_else(|e|e.into_inner()),*sh.t_chars.lock().unwrap_or_else(|e|e.into_inner()),
+        !env("OPENROUTER_API_KEY","").is_empty(),now()-sh.started,!env("GITHUB_TOKEN","").is_empty(),state_path())
 }
 fn state_json(sh:&Shared)->String{
     let brains:Vec<String>=sh.brains.iter()
-        .map(|b|brain_state_json(&b.lock().unwrap(),false)).collect();
-    let ferr:Vec<String>=sh.feed_errors.lock().unwrap().iter()
+        .map(|b|brain_state_json(&b.lock().unwrap_or_else(|e|e.into_inner()),false)).collect();
+    let ferr:Vec<String>=sh.feed_errors.lock().unwrap_or_else(|e|e.into_inner()).iter()
         .map(|(k,v)|format!("\"{}\":\"{}\"",jesc(k),jesc(v))).collect();
-    let terr:Vec<String>=sh.t_errors.lock().unwrap().iter()
+    let terr:Vec<String>=sh.t_errors.lock().unwrap_or_else(|e|e.into_inner()).iter()
         .map(|(k,v)|format!("\"{}\":\"{}\"",jesc(k),jesc(v))).collect();
     format!("{{\"reservoirs\":{},\"steps\":{},\"engine\":\"rust\",\"book_count\":{},\"books_read\":{},\"feed\":{{\"feeds\":[{}],\"items_learned\":{},\"chars_learned\":{},\"polls\":{},\"last_poll_unix\":{},\"errors\":{{{}}}}},\"teacher\":{{\"items_learned\":{},\"chars_learned\":{},\"cycles\":{},\"live_calls\":{},\"live_items\":{},\"live_configured\":{},\"dolly_offset\":{},\"oasst_offset\":{},\"last_unix\":{},\"errors\":{{{}}}}},\"brains\":[{}]}}",
-        sh.brains.len(),sh.total_steps(),BOOKS.len(),sh.books_read.lock().unwrap().len(),
+        sh.brains.len(),sh.total_steps(),BOOKS.len(),sh.books_read.lock().unwrap_or_else(|e|e.into_inner()).len(),
         feed_names().iter().map(|f|format!("\"{}\"",f)).collect::<Vec<_>>().join(","),
-        *sh.feed_items.lock().unwrap(),*sh.feed_chars.lock().unwrap(),
-        *sh.feed_polls.lock().unwrap(),*sh.feed_last.lock().unwrap(),ferr.join(","),
-        *sh.t_items.lock().unwrap(),*sh.t_chars.lock().unwrap(),
-        *sh.t_cycles.lock().unwrap(),*sh.t_live_calls.lock().unwrap(),
-        *sh.t_live_items.lock().unwrap(),!env("OPENROUTER_API_KEY","").is_empty(),
-        *sh.t_dolly.lock().unwrap(),*sh.t_oasst.lock().unwrap(),
-        *sh.t_last.lock().unwrap(),terr.join(","),brains.join(","))
+        *sh.feed_items.lock().unwrap_or_else(|e|e.into_inner()),*sh.feed_chars.lock().unwrap_or_else(|e|e.into_inner()),
+        *sh.feed_polls.lock().unwrap_or_else(|e|e.into_inner()),*sh.feed_last.lock().unwrap_or_else(|e|e.into_inner()),ferr.join(","),
+        *sh.t_items.lock().unwrap_or_else(|e|e.into_inner()),*sh.t_chars.lock().unwrap_or_else(|e|e.into_inner()),
+        *sh.t_cycles.lock().unwrap_or_else(|e|e.into_inner()),*sh.t_live_calls.lock().unwrap_or_else(|e|e.into_inner()),
+        *sh.t_live_items.lock().unwrap_or_else(|e|e.into_inner()),!env("OPENROUTER_API_KEY","").is_empty(),
+        *sh.t_dolly.lock().unwrap_or_else(|e|e.into_inner()),*sh.t_oasst.lock().unwrap_or_else(|e|e.into_inner()),
+        *sh.t_last.lock().unwrap_or_else(|e|e.into_inner()),terr.join(","),brains.join(","))
 }
 fn url_decode(s:&str)->String{
     let b=s.as_bytes(); let mut o=Vec::new(); let mut i=0;
@@ -1177,7 +1184,7 @@ fn url_decode(s:&str)->String{
 }
 fn predict_json(sh:&Shared,text:&str,generate:bool)->String{
     // snapshot reservoir state, run, restore (same as Python)
-    let mut guards:Vec<_>=sh.brains.iter().map(|b|b.lock().unwrap()).collect();
+    let mut guards:Vec<_>=sh.brains.iter().map(|b|b.lock().unwrap_or_else(|e|e.into_inner())).collect();
     let saved:Vec<_>=guards.iter().map(|b|(b.zr,b.zi)).collect();
     for b in guards.iter_mut(){ for c in text.bytes(){ b.step(sym_id(c)); } }
     let ensemble=|guards:&Vec<std::sync::MutexGuard<Brain>>|->[f64;NSYM]{
@@ -1188,7 +1195,7 @@ fn predict_json(sh:&Shared,text:&str,generate:bool)->String{
         tot};
     let sc=ensemble(&guards);
     let mut order:Vec<usize>=(0..NSYM).collect();
-    order.sort_by(|&a,&b|sc[b].partial_cmp(&sc[a]).unwrap());
+    order.sort_by(|&a,&b|sc[b].total_cmp(&sc[a]));
     let top:Vec<String>=order[..5].iter().map(|&s|
         format!("{{\"char\":\"{}\",\"score\":{:.4}}}",jesc(&(ALPHABET[s] as char).to_string()),sc[s]))
         .collect();
@@ -1196,7 +1203,7 @@ fn predict_json(sh:&Shared,text:&str,generate:bool)->String{
     if generate{
         for _ in 0..160{
             let s=ensemble(&guards);
-            let nxt=(0..NSYM).max_by(|&a,&b|s[a].partial_cmp(&s[b]).unwrap()).unwrap();
+            let nxt=(0..NSYM).max_by(|&a,&b|s[a].total_cmp(&s[b])).unwrap();
             gen.push(ALPHABET[nxt] as char);
             for b in guards.iter_mut(){ b.step(nxt); }
         }
@@ -1216,11 +1223,11 @@ fn predict_json(sh:&Shared,text:&str,generate:bool)->String{
 fn weights_json(sh:&Shared)->String{
     // 45s cache: dim-12640 payload is ~4.7MB and quantising it on
     // 0.1 CPU while learning saturates the box; webpage syncs 60s.
-    if let Some((t,cached))=&*sh.weights_cache.lock().unwrap(){
+    if let Some((t,cached))=&*sh.weights_cache.lock().unwrap_or_else(|e|e.into_inner()){
         if now().saturating_sub(*t)<45{ return cached.clone(); }
     }
     let brains:Vec<String>=sh.brains.iter().map(|b|{
-        let b=b.lock().unwrap();
+        let b=b.lock().unwrap_or_else(|e|e.into_inner());
         let max=b.w.iter().fold(0.0f64,|a,&v|a.max(v.abs()));
         let scale=if max>0.0{max/127.0}else{1.0};
         let bytes:Vec<u8>=b.w.iter().map(|&v|{
@@ -1231,7 +1238,7 @@ fn weights_json(sh:&Shared)->String{
     }).collect();
     let out=format!("{{\"steps\":{},\"reservoirs\":{},\"n\":{},\"dim\":{},\"nsym\":{},\"quantum\":\"qpair+qborn+qtri+qquad+qquint\",\"updated_unix\":{},\"brains\":[{}]}}",
         sh.total_steps(),sh.brains.len(),N,DIM,NSYM,now(),brains.join(","));
-    *sh.weights_cache.lock().unwrap()=Some((now(),out.clone()));
+    *sh.weights_cache.lock().unwrap_or_else(|e|e.into_inner())=Some((now(),out.clone()));
     out
 }
 fn handle(sh:&Shared,req:&str)->(u16,&'static str,String){
@@ -1248,7 +1255,7 @@ fn handle(sh:&Shared,req:&str)->(u16,&'static str,String){
         "/generate"=>(200,"application/json",predict_json(sh,text,true)),
         "/"=>{
             let books:Vec<String>=sh.brains.iter()
-                .map(|b|{let bk=b.lock().unwrap().book.clone();
+                .map(|b|{let bk=b.lock().unwrap_or_else(|e|e.into_inner()).book.clone();
                     if bk.is_empty(){"waking".into()}else{bk}}).collect();
             (200,"text/html",format!("<!doctype html><title>Phase Forge — alive on Render (Rust)</title><h1>Phase Forge</h1><p>Phase AI learning licence-clean literature on free CPU, Rust core. GitHub is its memory.</p><p>{} parallel reservoirs · steps learned: {} · reading: {} · <a href='/state'>state</a> · <a href='/predict?text=greetings%20my%20friend'>predict</a> · <a href='/generate?text=the%20quick%20brown%20fox'>generate</a> · <a href='https://simoesctt.github.io/phase-forge/'>webpage</a></p>",
                 sh.brains.len(),sh.total_steps(),books.join(", ")))
