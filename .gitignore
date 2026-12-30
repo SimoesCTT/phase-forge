@@ -14,3 +14,5 @@ __pycache__/
 symbol-bridge/corpus/daily/
 symbol-bridge/corpus/heldout/
 symbol-bridge/corpus/*-manifest.tsv
+# Dual-ridge row dumps / Gram scratch: learned feature rows, not republished.
+symbol-bridge/corpus/dual-*

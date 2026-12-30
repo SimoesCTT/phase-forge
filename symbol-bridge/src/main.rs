@@ -512,6 +512,53 @@ pub fn collect_extra_stride(cfg: Cfg, ids: &[usize], cap: usize, stride: usize, 
     for i in 0..d { for j in 0..i { col.xtx[i][j] = col.xtx[j][i]; } }
 }
 
+
+/// Dual-ridge row dump (2026-12-30): stream one corpus exactly as
+/// collect_extra_stride does (same warm-up, stride and feature
+/// alignment: feature after stepping ids[t], target ids[t+1]) but
+/// write the feature rows themselves -- row-major little-endian f32
+/// plus one u8 target per row -- instead of accumulating XtX.
+/// At production size (n=640, quantum=915, dim=19041) the primal
+/// normal equations are a 19041x19041 f64 matrix whose scalar
+/// Cholesky is infeasible here; the dual form
+/// alpha=(X X^T+lambda I)^-1 Y, W=X^T alpha needs only the rows
+/// (dual_ridge.py solves it with BLAS). `eligible` is a running
+/// counter of stride-eligible rows across the whole manifest;
+/// keep_frac<1 keeps an evenly spaced deterministic subset of the
+/// eligible rows (floor((i+1)*k)>floor(i*k)), preserving each
+/// source's share of the diet while bounding the dual size.
+/// Returns (eligible rows seen here, rows written).
+pub fn dump_rows_stride(cfg: Cfg, ids: &[usize], cap: usize, stride: usize,
+                        keep_frac: f64, eligible: &mut u64,
+                        feat_out: &mut dyn std::io::Write,
+                        target_out: &mut dyn std::io::Write) -> (usize, usize) {
+    let mut br = Bridge::new(cfg);
+    let (mut elig_here, mut rows) = (0usize, 0usize);
+    let mut buf: Vec<u8> = Vec::with_capacity(1 << 20);
+    let mut tbuf: Vec<u8> = Vec::new();
+    for t in 0..ids.len().saturating_sub(1).min(cap) {
+        br.step_state(ids[t]);
+        if t < 200 || t % stride.max(1) != 0 { continue; }
+        let idx = *eligible;
+        *eligible += 1;
+        elig_here += 1;
+        if keep_frac < 1.0
+            && ((idx as f64) * keep_frac).floor()
+                == (((idx + 1) as f64) * keep_frac).floor() { continue; }
+        let f = br.feature(ids[t]);
+        for v in &f { buf.extend_from_slice(&(*v as f32).to_le_bytes()); }
+        tbuf.push(ids[t + 1] as u8);
+        rows += 1;
+        if buf.len() >= (1 << 20) {
+            feat_out.write_all(&buf).unwrap(); buf.clear();
+            target_out.write_all(&tbuf).unwrap(); tbuf.clear();
+        }
+    }
+    if !buf.is_empty() { feat_out.write_all(&buf).unwrap(); }
+    if !tbuf.is_empty() { target_out.write_all(&tbuf).unwrap(); }
+    (elig_here, rows)
+}
+
 pub fn accuracy(ro: &Readout, feats: &[f32], dim: usize, targets: &[usize]) -> (f64, f64) {
     let (mut top1, mut top5) = (0usize, 0usize);
     for (r, &t) in targets.iter().enumerate() {
@@ -1133,6 +1180,85 @@ fn main() {
                         augment: true, square: true, pair_tri: true,
                         quantum, phase_tokens: true };
         let d = cfg.dim();
+        // Dual-ridge dump (2026-12-30): PF_DUAL_DUMP=1 writes train
+        // and held-out feature rows for dual_ridge.py instead of
+        // accumulating the infeasible primal XtX at dim=19041.
+        // PF_DUAL_PREFIX sets the output prefix (default
+        // corpus/dual), PF_DUAL_KEEP_FRAC the evenly spaced share
+        // of eligible train rows to keep (default 1). Held-out rows
+        // are always dumped in full, one file pair per entry.
+        if std::env::var("PF_DUAL_DUMP").map(|v| v != "0" && !v.is_empty()).unwrap_or(false) {
+            use std::io::Write as _;
+            let prefix = std::env::var("PF_DUAL_PREFIX")
+                .unwrap_or_else(|_| "corpus/dual".into());
+            let keep_frac: f64 = std::env::var("PF_DUAL_KEEP_FRAC")
+                .ok().and_then(|v| v.parse().ok()).unwrap_or(1.0);
+            let keep_frac = keep_frac.clamp(1e-9, 1.0);
+            if let Some(parent) = std::path::Path::new(&prefix).parent() {
+                if !parent.as_os_str().is_empty() {
+                    std::fs::create_dir_all(parent).unwrap();
+                }
+            }
+            let mut feat_out = std::io::BufWriter::with_capacity(1 << 20,
+                std::fs::File::create(format!("{}-train.f32", prefix)).unwrap());
+            let mut target_out = std::io::BufWriter::with_capacity(1 << 16,
+                std::fs::File::create(format!("{}-train.targets.u8", prefix)).unwrap());
+            let (mut diet_chars, mut eligible, mut train_rows) = (0usize, 0u64, 0usize);
+            let mut entries: Vec<String> = Vec::new();
+            for line in std::fs::read_to_string(&manifest).expect("manifest").lines() {
+                let parts: Vec<&str> = line.split('\t').collect();
+                if parts.len() < 3 || parts[0].starts_with('#') { continue; }
+                let stride: usize = parts[0].parse().unwrap_or(1);
+                let cap: usize = parts[2].parse().unwrap_or(usize::MAX);
+                let txt = std::fs::read_to_string(parts[1]).unwrap_or_default();
+                let fids: Vec<usize> = txt.chars().take(cap).map(sym_id).collect();
+                diet_chars += fids.len();
+                let tt = Instant::now();
+                let (elig, rows) = dump_rows_stride(cfg, &fids, fids.len(), stride,
+                    keep_frac, &mut eligible, &mut feat_out, &mut target_out);
+                train_rows += rows;
+                println!("DUAL diet {} chars={} stride={} eligible={} rows={} elapsed {:?}",
+                    parts[1], fids.len(), stride, elig, rows, tt.elapsed());
+                entries.push(format!(
+                    "{{\"path\":{:?},\"stride\":{},\"chars\":{},\"eligible\":{},\"rows\":{}}}",
+                    parts[1], stride, fids.len(), elig, rows));
+            }
+            feat_out.flush().unwrap(); target_out.flush().unwrap();
+            drop(feat_out); drop(target_out);
+            let mut held_entries: Vec<String> = Vec::new();
+            if let Ok(hm) = std::fs::read_to_string("corpus/heldout-manifest.tsv") {
+                for (hi, line) in hm.lines().enumerate() {
+                    let parts: Vec<&str> = line.split('\t').collect();
+                    if parts.len() < 2 { continue; }
+                    let stride: usize = parts[0].parse().unwrap_or(10);
+                    let txt = std::fs::read_to_string(parts[1]).unwrap_or_default();
+                    let hids: Vec<usize> = txt.chars().map(sym_id).collect();
+                    let mut hf = std::io::BufWriter::with_capacity(1 << 20,
+                        std::fs::File::create(format!("{}-heldout{}.f32", prefix, hi)).unwrap());
+                    let mut ht = std::io::BufWriter::with_capacity(1 << 16,
+                        std::fs::File::create(format!("{}-heldout{}.targets.u8", prefix, hi)).unwrap());
+                    let mut heligible = 0u64;
+                    let (_elig, rows) = dump_rows_stride(cfg, &hids, hids.len(), stride,
+                        1.0, &mut heligible, &mut hf, &mut ht);
+                    hf.flush().unwrap(); ht.flush().unwrap();
+                    println!("DUAL heldout {} chars={} stride={} rows={}",
+                        parts[1], hids.len(), stride, rows);
+                    held_entries.push(format!(
+                        "{{\"path\":{:?},\"stride\":{},\"chars\":{},\"rows\":{},\"index\":{}}}",
+                        parts[1], stride, hids.len(), rows, hi));
+                }
+            }
+            let meta = format!(
+                "{{\"alphabet\":{:?},\"n\":{},\"alpha\":{},\"decay_scale\":{},\"coupling\":{},\"augment\":{},\"square\":{},\"pair_tri\":{},\"quantum\":{},\"phase_tokens\":true,\"dim\":{},\"n_sym\":{},\"lambda\":{},\"diet_chars\":{},\"eligible_rows\":{},\"train_rows\":{},\"keep_frac\":{},\"entries\":[{}],\"heldout\":[{}]}}",
+                ALPHABET, cfg.n, cfg.alpha, cfg.decay_scale, cfg.coupling, cfg.augment,
+                cfg.square, cfg.pair_tri, cfg.quantum, d, n_sym(), lambda,
+                diet_chars, eligible, train_rows, keep_frac,
+                entries.join(","), held_entries.join(","));
+            std::fs::write(format!("{}-meta.json", prefix), &meta).unwrap();
+            println!("DUAL meta {}-meta.json n={} dim={} diet_chars={} eligible={} train_rows={} keep_frac={} elapsed {:?}",
+                prefix, nn, d, diet_chars, eligible, train_rows, keep_frac, t0.elapsed());
+            return;
+        }
         let mut col = Collected { xtx: vec![vec![0.0; d]; d],
             xty: vec![vec![0.0; n_sym()]; d], val_f: vec![], val_t: vec![],
             test_f: vec![], test_t: vec![], dim: d, train_rows: 0 };
@@ -1424,6 +1550,33 @@ fn main() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn dual_dump_rows_stride() {
+        // Dump alignment matches collect_extra_stride: warm-up 200,
+        // feature after ids[t], target ids[t+1]; keep_frac thins
+        // eligible rows evenly and deterministically.
+        let cfg = Cfg { n: 64, alpha: 2.0, decay_scale: 0.75, coupling: 0.1,
+                        augment: true, square: true, pair_tri: true,
+                        quantum: QPAIR | QPAIR2 | QBORN, phase_tokens: true };
+        let ids: Vec<usize> = "the quick brown fox jumps over the lazy dog. "
+            .repeat(30).chars().map(sym_id).collect();
+        let (mut feats, mut targets) = (Vec::new(), Vec::new());
+        let mut eligible = 0u64;
+        let (elig, rows) = dump_rows_stride(cfg, &ids, ids.len(), 2, 0.5,
+            &mut eligible, &mut feats, &mut targets);
+        let expect_elig = (200..ids.len() - 1).filter(|t| t % 2 == 0).count();
+        assert_eq!(elig, expect_elig);
+        assert_eq!(eligible as usize, expect_elig);
+        assert!(rows >= expect_elig / 2 && rows <= expect_elig / 2 + 1);
+        assert_eq!(feats.len(), rows * cfg.dim() * 4);
+        assert_eq!(targets.len(), rows);
+        // First kept row is the second eligible row (t=202 at
+        // stride 2, keep_frac 0.5): target ids[203].
+        assert_eq!(targets[0] as usize, ids[203]);
+        assert!(feats.chunks_exact(4).all(|b| f32::from_le_bytes(
+            [b[0], b[1], b[2], b[3]]).is_finite()));
+    }
     #[test]
     fn projection_and_tuple_readout_features() {
         // QPROJ/QTRI/QQUAD/QQUINT (2026-12-30): dim accounting,

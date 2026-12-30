@@ -1,9 +1,550 @@
 {
  "date": "2026-12-30",
  "fresh_start": true,
+ "note": "Brain cleared on Americo's order; fresh flag915 retrain. Primal XtX at dim=19041 is infeasible, so the embedded brain was solved by dual ridge (symbol-bridge/dual_ridge.py) on 20,011 dumped feature rows. Lambda selected on a train-row validation split, never on held-out books. First measured held-out score is the baseline.",
+ "n": 640,
  "quantum": 915,
- "note": "Brain cleared on Americo's order; fresh flag915 retrain running. Old brain in git history (bd2897b).",
- "baseline_heldout_top1": null,
- "heldout_books_top1_avg": null,
- "embedded": false
+ "lambda": 80000.0,
+ "solver": "dual-ridge",
+ "dim": 19041,
+ "dual_rows": 20011,
+ "eligible_rows": 66465,
+ "keep_frac": 0.3010778587342687,
+ "diet_chars": 5904072,
+ "catalogue_size": 600,
+ "daily_books": [
+  "Our Pilots in the Air",
+  "From Jest to Earnest",
+  "Fifty Famous People: A Book of Short Stories",
+  "Warlock o' Glenwarlock: A Homely Romance",
+  "Self-Raised; Or, From the Depths",
+  "Castle Nowhere",
+  "The Little Lady of the Big House",
+  "The Betrothed",
+  "The Queen Pedauque",
+  "Immensee",
+  "The Bores: A Comedy in Three Acts",
+  "The Duenna: A Comic Opera",
+  "Fanny, the Flower-Girl; or, Honesty Rewarded. To Which are Added Other Tales",
+  "Love and Intrigue: A Tragedy",
+  "Beverly of Graustark",
+  "Esther : a book for girls",
+  "The Boy Aviators in Africa; Or, an Aerial Ivory Trail",
+  "Robinson Crusoe \u2014 in Words of One Syllable",
+  "The Antiquary \u2014 Complete",
+  "A Daughter of Fife",
+  "Fanshawe",
+  "Adventures of Huckleberry Finn, Chapters 11 to 15",
+  "Une Vie, a Piece of String and Other Stories",
+  "The Legends of Saint Patrick",
+  "Fables of La Fontaine \u2014 a New Edition, with Notes",
+  "The Leatherwood God",
+  "Indian Summer",
+  "The Minister's Charge; Or, The Apprenticeship of Lemuel Barker",
+  "The Rising of the Court",
+  "Count Alarcos; a Tragedy",
+  "The Reverberator",
+  "What Will He Do with It? \u2014 Complete",
+  "Falkland, Complete",
+  "The Attach\u00e9; or, Sam Slick in England \u2014 Complete",
+  "Lothair",
+  "An Ambitious Man",
+  "The Dead Alive",
+  "Parisians in the Country",
+  "Plays by Anton Chekhov, Second Series",
+  "Pamela Giraud: A Play in Five Acts",
+  "In Ghostly Japan",
+  "The Mysterious Key and What It Opened",
+  "Alton Locke, Tailor and Poet: An Autobiography",
+  "Jane Talbot",
+  "The Mysteries of Montreal: Being Recollections of a Female Physician",
+  "Chronicle of the Cid",
+  "Life and Travels of Mungo Park",
+  "The House of Atreus; Being the Agamemnon, the Libation bearers, and the Furies"
+ ],
+ "manifest": [
+  [
+   4,
+   "corpus/americo.txt",
+   1000000000,
+   "aegis"
+  ],
+  [
+   400,
+   "corpus/daily/book-6082.txt",
+   120000,
+   "catalogue-book:Our Pilots in the Air"
+  ],
+  [
+   400,
+   "corpus/daily/book-6102.txt",
+   120000,
+   "catalogue-book:From Jest to Earnest"
+  ],
+  [
+   400,
+   "corpus/daily/book-6168.txt",
+   120000,
+   "catalogue-book:Fifty Famous People: A Book of Short Stories"
+  ],
+  [
+   400,
+   "corpus/daily/book-6364.txt",
+   120000,
+   "catalogue-book:Warlock o' Glenwarlock: A Homely Romance"
+  ],
+  [
+   400,
+   "corpus/daily/book-6376.txt",
+   120000,
+   "catalogue-book:Self-Raised; Or, From the Depths"
+  ],
+  [
+   400,
+   "corpus/daily/book-6436.txt",
+   120000,
+   "catalogue-book:Castle Nowhere"
+  ],
+  [
+   400,
+   "corpus/daily/book-6455.txt",
+   120000,
+   "catalogue-book:The Little Lady of the Big House"
+  ],
+  [
+   400,
+   "corpus/daily/book-6490.txt",
+   120000,
+   "catalogue-book:The Betrothed"
+  ],
+  [
+   400,
+   "corpus/daily/book-6571.txt",
+   120000,
+   "catalogue-book:The Queen Pedauque"
+  ],
+  [
+   400,
+   "corpus/daily/book-6650.txt",
+   120000,
+   "catalogue-book:Immensee"
+  ],
+  [
+   400,
+   "corpus/daily/book-6680.txt",
+   120000,
+   "catalogue-book:The Bores: A Comedy in Three Acts"
+  ],
+  [
+   400,
+   "corpus/daily/book-6731.txt",
+   120000,
+   "catalogue-book:The Duenna: A Comic Opera"
+  ],
+  [
+   400,
+   "corpus/daily/book-6757.txt",
+   120000,
+   "catalogue-book:Fanny, the Flower-Girl; or, Honesty Rewarded. To Which are Added Other Tales"
+  ],
+  [
+   400,
+   "corpus/daily/book-6784.txt",
+   120000,
+   "catalogue-book:Love and Intrigue: A Tragedy"
+  ],
+  [
+   400,
+   "corpus/daily/book-6801.txt",
+   120000,
+   "catalogue-book:Beverly of Graustark"
+  ],
+  [
+   400,
+   "corpus/daily/book-6850.txt",
+   120000,
+   "catalogue-book:Esther : a book for girls"
+  ],
+  [
+   400,
+   "corpus/daily/book-6905.txt",
+   120000,
+   "catalogue-book:The Boy Aviators in Africa; Or, an Aerial Ivory Trail"
+  ],
+  [
+   400,
+   "corpus/daily/book-6936.txt",
+   120000,
+   "catalogue-book:Robinson Crusoe \u2014 in Words of One Syllable"
+  ],
+  [
+   400,
+   "corpus/daily/book-7005.txt",
+   120000,
+   "catalogue-book:The Antiquary \u2014 Complete"
+  ],
+  [
+   400,
+   "corpus/daily/book-7062.txt",
+   120000,
+   "catalogue-book:A Daughter of Fife"
+  ],
+  [
+   400,
+   "corpus/daily/book-7085.txt",
+   120000,
+   "catalogue-book:Fanshawe"
+  ],
+  [
+   400,
+   "corpus/daily/book-7102.txt",
+   120000,
+   "catalogue-book:Adventures of Huckleberry Finn, Chapters 11 to 15"
+  ],
+  [
+   400,
+   "corpus/daily/book-7114.txt",
+   120000,
+   "catalogue-book:Une Vie, a Piece of String and Other Stories"
+  ],
+  [
+   400,
+   "corpus/daily/book-7165.txt",
+   120000,
+   "catalogue-book:The Legends of Saint Patrick"
+  ],
+  [
+   400,
+   "corpus/daily/book-7241.txt",
+   120000,
+   "catalogue-book:Fables of La Fontaine \u2014 a New Edition, with Notes"
+  ],
+  [
+   400,
+   "corpus/daily/book-7311.txt",
+   120000,
+   "catalogue-book:The Leatherwood God"
+  ],
+  [
+   400,
+   "corpus/daily/book-7359.txt",
+   120000,
+   "catalogue-book:Indian Summer"
+  ],
+  [
+   400,
+   "corpus/daily/book-7410.txt",
+   120000,
+   "catalogue-book:The Minister's Charge; Or, The Apprenticeship of Lemuel Barker"
+  ],
+  [
+   400,
+   "corpus/daily/book-7447.txt",
+   120000,
+   "catalogue-book:The Rising of the Court"
+  ],
+  [
+   400,
+   "corpus/daily/book-7487.txt",
+   120000,
+   "catalogue-book:Count Alarcos; a Tragedy"
+  ],
+  [
+   400,
+   "corpus/daily/book-7529.txt",
+   120000,
+   "catalogue-book:The Reverberator"
+  ],
+  [
+   400,
+   "corpus/daily/book-7671.txt",
+   120000,
+   "catalogue-book:What Will He Do with It? \u2014 Complete"
+  ],
+  [
+   400,
+   "corpus/daily/book-7761.txt",
+   120000,
+   "catalogue-book:Falkland, Complete"
+  ],
+  [
+   400,
+   "corpus/daily/book-7823.txt",
+   120000,
+   "catalogue-book:The Attach\u00e9; or, Sam Slick in England \u2014 Complete"
+  ],
+  [
+   400,
+   "corpus/daily/book-7835.txt",
+   120000,
+   "catalogue-book:Lothair"
+  ],
+  [
+   400,
+   "corpus/daily/book-7866.txt",
+   120000,
+   "catalogue-book:An Ambitious Man"
+  ],
+  [
+   400,
+   "corpus/daily/book-7891.txt",
+   120000,
+   "catalogue-book:The Dead Alive"
+  ],
+  [
+   400,
+   "corpus/daily/book-7929.txt",
+   120000,
+   "catalogue-book:Parisians in the Country"
+  ],
+  [
+   400,
+   "corpus/daily/book-7986.txt",
+   120000,
+   "catalogue-book:Plays by Anton Chekhov, Second Series"
+  ],
+  [
+   400,
+   "corpus/daily/book-8079.txt",
+   120000,
+   "catalogue-book:Pamela Giraud: A Play in Five Acts"
+  ],
+  [
+   400,
+   "corpus/daily/book-8128.txt",
+   120000,
+   "catalogue-book:In Ghostly Japan"
+  ],
+  [
+   400,
+   "corpus/daily/book-8188.txt",
+   120000,
+   "catalogue-book:The Mysterious Key and What It Opened"
+  ],
+  [
+   400,
+   "corpus/daily/book-8374.txt",
+   120000,
+   "catalogue-book:Alton Locke, Tailor and Poet: An Autobiography"
+  ],
+  [
+   400,
+   "corpus/daily/book-8404.txt",
+   120000,
+   "catalogue-book:Jane Talbot"
+  ],
+  [
+   400,
+   "corpus/daily/book-8443.txt",
+   120000,
+   "catalogue-book:The Mysteries of Montreal: Being Recollections of a Female Physician"
+  ],
+  [
+   400,
+   "corpus/daily/book-8491.txt",
+   120000,
+   "catalogue-book:Chronicle of the Cid"
+  ],
+  [
+   400,
+   "corpus/daily/book-8564.txt",
+   120000,
+   "catalogue-book:Life and Travels of Mungo Park"
+  ],
+  [
+   400,
+   "corpus/daily/book-8604.txt",
+   120000,
+   "catalogue-book:The House of Atreus; Being the Agamemnon, the Libation bearers, and the Furies"
+  ],
+  [
+   8,
+   "corpus/daily/feeds.txt",
+   60000,
+   "feeds"
+  ],
+  [
+   10,
+   "corpus/daily/teacher.txt",
+   160000,
+   "teacher-dialogue"
+  ]
+ ],
+ "feed_items_fetched": 79,
+ "teacher_rows": {
+  "dolly": 400,
+  "oasst": 400
+ },
+ "renders": [
+  {
+   "url": "https://phase-forge.onrender.com",
+   "steps": 941000,
+   "feed_items_learned": 75,
+   "teacher_items_learned": 105,
+   "teacher_chars_learned": 38728,
+   "books": [
+    "Moby-Dick; or, The Whale",
+    "learning",
+    "Beauchamp's Career \u2014 Complete",
+    "The Attach\u00e9; or, Sam Slick in England \u2014 Complete"
+   ]
+  },
+  {
+   "url": "https://phase-forge-v4h3.onrender.com",
+   "steps": 21994106,
+   "feed_items_learned": 106,
+   "teacher_items_learned": 1575,
+   "teacher_chars_learned": 608353,
+   "books": [
+    "A King's Comrade: A Story of Old Hereford",
+    "Choice Readings for the Home Circle",
+    "learning",
+    "A Stable for Nightmares; or, Weird Tales"
+   ]
+  }
+ ],
+ "github_state_steps": 875226,
+ "teacher_offsets": {
+  "dolly_offset": 80,
+  "oasst_offset": 640,
+  "items_learned": 84,
+  "chars_learned": 31008
+ },
+ "errors": {},
+ "validation": {
+  "split": "every 5th train row (16009 train / 4002 val)",
+  "best_lambda": 80000.0,
+  "results": [
+   {
+    "lambda": 10.0,
+    "val_top1": 0.3221,
+    "val_top5": 0.4925,
+    "val_top1_quantized": 0.3226,
+    "val_top5_quantized": 0.4828,
+    "w_max": 0.056682132357190614
+   },
+   {
+    "lambda": 100.0,
+    "val_top1": 0.3748,
+    "val_top5": 0.545,
+    "val_top1_quantized": 0.3746,
+    "val_top5_quantized": 0.54,
+    "w_max": 0.02444042146580673
+   },
+   {
+    "lambda": 1000.0,
+    "val_top1": 0.4138,
+    "val_top5": 0.597,
+    "val_top1_quantized": 0.4145,
+    "val_top5_quantized": 0.5955,
+    "w_max": 0.009373231730830232
+   },
+   {
+    "lambda": 5000.0,
+    "val_top1": 0.4358,
+    "val_top5": 0.6304,
+    "val_top1_quantized": 0.4365,
+    "val_top5_quantized": 0.6324,
+    "w_max": 0.005601008947113869
+   },
+   {
+    "lambda": 20000.0,
+    "val_top1": 0.4465,
+    "val_top5": 0.6557,
+    "val_top1_quantized": 0.4478,
+    "val_top5_quantized": 0.6574,
+    "w_max": 0.0031754550153286084
+   },
+   {
+    "lambda": 80000.0,
+    "val_top1": 0.4473,
+    "val_top5": 0.6819,
+    "val_top1_quantized": 0.4475,
+    "val_top5_quantized": 0.6824,
+    "w_max": 0.0015700398060389464
+   },
+   {
+    "lambda": 320000.0,
+    "val_top1": 0.441,
+    "val_top5": 0.7116,
+    "val_top1_quantized": 0.4415,
+    "val_top5_quantized": 0.7104,
+    "w_max": 0.0009174940387550898
+   }
+  ],
+  "note": "Fixed lambda=10 first solve: held-out books top1 avg 0.2496, train sample top1 0.9725 (interpolation at rows~dim, Gram diag mean 251377). Lambda then selected by this validation split only."
+ },
+ "dual": {
+  "chol_mode": "inplace",
+  "gram_diag_mean": 251376.53,
+  "alpha_norm": 0.001,
+  "dual_residual_rel_sample": 1.2960388613206778e-06,
+  "w_max": 0.0016938487758646867,
+  "scale": 1.3337391935942415e-05,
+  "nonzero_int8": 1104596,
+  "weights": 1332870,
+  "train_sample_top1": 0.778,
+  "train_sample_top5": 0.989,
+  "phases": {
+   "gram_sec": 275.8,
+   "chol_solve_sec": 34.2,
+   "weights_sec": 2.6
+  },
+  "elapsed_sec": 356.9
+ },
+ "weights": {
+  "n": 640,
+  "quantum": 915,
+  "diet_chars": 5904072,
+  "est_train_rows": 20011,
+  "lambda": 80000.0,
+  "trained_unix": 1798630567,
+  "heldout": {
+   "corpus/heldout/northanger.txt": [
+    0.3965,
+    0.6732,
+    7980
+   ],
+   "corpus/heldout/tale.txt": [
+    0.3896,
+    0.6701,
+    7980
+   ],
+   "corpus/heldout/oliver.txt": [
+    0.3798,
+    0.6534,
+    7980
+   ],
+   "corpus/heldout/dialogue.txt": [
+    0.4072,
+    0.6777,
+    11300
+   ]
+  },
+  "scale": 1.3337391935942415e-05
+ },
+ "heldout_books_top1_avg": 0.3886,
+ "baseline_heldout_top1": 0.3886,
+ "embedded": true,
+ "page_bytes": 1811856,
+ "generation": [
+  {
+   "prompt": "hello my friend",
+   "harness_stdout": "TOP5: \u2423 (0.35)  e (0.27)  s (0.14)  . (0.07)  t (0.07)\nMERGE: Continuous merge: Render unreachable \u2014 embedded brain alone (embedded brain flag 915). Retrying every 60s.\nGEN_MS: 248\nGEN: \"hello my friendincid onh 10souradt\\n/fvrelgen am ained(tv\\n)rl\\na\\\"e .srnantsucts,);s,oito(collpider-.deldypysmilleateb\\nluld:,osmah |ilu, \\\"g,prowp0ff\\n h,\\\" a v_year { insrumrafcung\""
+  },
+  {
+   "prompt": "aegis blocks ",
+   "harness_stdout": "TOP5: a (0.55)  t (0.17)  \u2423 (0.09)  . (0.07)  d (0.07)\nMERGE: Continuous merge: Render unreachable \u2014 embedded brain alone (embedded brain flag 915). Retrying every 60s.\nGEN_MS: 251\nGEN: \"aegis blocks maman an, nl\\nnred\\\")t)d0. f(ou o,owl expe catic d eoun.c ised\\n ov1rami ore:tapop erersgs_asrrecei wih,set/x:chtt()gpy wafisca r(dn net do c(=: eiter-a\\\"otratpoysb\""
+  },
+  {
+   "prompt": "user: hello\nassistant: ",
+   "harness_stdout": "TOP5: t (0.21)  a (0.14)  s (0.07)  g (0.07)  e (0.06)\nMERGE: Continuous merge: Render unreachable \u2014 embedded brain alone (embedded brain flag 915). Retrying every 60s.\nGEN_MS: 247\nGEN: \"user: hello\\nassistant: no/inishuf3), pi,ud.\\\"(&atiinaewiy_strinrsay,ubs'sh(rotmoll\\\" \\n \\noluagrendiuleryity ofsh.cme\\ns\\\" ced. bs, wrs.nane, elige h nmntr0fhapspeinetatw tern \\nttkon r))msn\""
+  }
+ ],
+ "elapsed_sec": {
+  "fetch_only": 145.3,
+  "dump": 166.9,
+  "validate": 402.3,
+  "final_solve": 356.9
+ }
 }
