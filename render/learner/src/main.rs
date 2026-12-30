@@ -771,7 +771,9 @@ fn commit_state(sh:&Shared)->bool{
         None=>false};
     if !ok{ println!("state commit FAILED resp={}", &resp.chars().take(300).collect::<String>()); }
     if ok{
-        let mut b=sh.brains[0].lock().unwrap_or_else(|e|e.into_inner()); b.commits+=1;
+        { let mut b=sh.brains[0].lock().unwrap_or_else(|e|e.into_inner()); b.commits+=1; }
+        // NOTE: total_steps() re-locks brain0; calling it while holding
+        // that lock self-deadlocked the learner (2026-12-30 freeze).
         println!("state committed to GitHub (steps={})",sh.total_steps());
     }
     ok
