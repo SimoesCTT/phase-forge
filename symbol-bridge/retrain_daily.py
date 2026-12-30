@@ -124,7 +124,7 @@ def teacher_text(app, dolly_start, oasst_start, want=400):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--n", type=int, default=640)
-    ap.add_argument("--lambda", dest="lam", type=float, default=10.0)
+    ap.add_argument("--lambda", dest="lam", type=float, default=80000.0)  # dual-ridge lambda chosen on train validation 2026-12-30
     # Readout flags (2026-12-30): production default 915 =
     # 19 (qpair+qpair2+qborn) + 128 QTRI + 256 QQUAD + 512 QQUINT
     # sampled raw tuples, applied stack-wide on Americo's order.
@@ -281,12 +281,25 @@ def main():
     binary = os.path.join(HERE, "target", "release", "phase-symbol-bridge")
     cmd = [binary, "--daily", f"--n={args.n}", f"--lambda={args.lam}",
            f"--quantum={args.quantum}"]
-    print("+", " ".join(cmd), flush=True)
-    proc = subprocess.run(cmd, cwd=HERE, capture_output=True, text=True)
+    # Dual ridge (2026-12-30): primal XtX at dim 19041 is infeasible
+    # scalar; dump feature rows, solve alpha=(XX^T+lambda I)^-1 Y in
+    # numpy BLAS (dual_ridge.py), same weights.json format.
+    env = dict(os.environ, PF_DUAL_DUMP="1")
+    print("+ PF_DUAL_DUMP=1", " ".join(cmd), flush=True)
+    proc = subprocess.run(cmd, cwd=HERE, capture_output=True, text=True, env=env)
     print(proc.stdout)
     if proc.returncode != 0:
         print(proc.stderr, file=sys.stderr)
         return proc.returncode
+    dual = [sys.executable, os.path.join(HERE, "dual_ridge.py"),
+            "--prefix", "corpus/dual", "--lambda", str(args.lam),
+            "--out", "weights.json", "--report", "dual-report.json"]
+    print("+", " ".join(dual), flush=True)
+    proc2 = subprocess.run(dual, cwd=HERE, capture_output=True, text=True)
+    print(proc2.stdout)
+    if proc2.returncode != 0:
+        print(proc2.stderr, file=sys.stderr)
+        return proc2.returncode
     report["train_log"] = proc.stdout.strip().splitlines()
     report["generation"] = [ln for ln in proc.stdout.splitlines()
                             if ln.startswith("[daily sampled]")]
