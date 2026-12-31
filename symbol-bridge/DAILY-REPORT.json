@@ -1,11 +1,11 @@
 {
  "date": "2026-12-31",
- "run": "05:22 SGT embedded merge retrain",
- "note": "Dual-ridge retrain on the 2026-12-31 rotating diet. Held-out books top1 beat the 2026-12-30 baseline, so the new weights were embedded and the baseline advanced. Two wiring fixes: retrain_daily.py now sets PF_DUAL_KEEP_FRAC=0.3 (at 1.0 the dual Gram is 33GB and infeasible), and the semantics mode returns early when the local literature corpus is absent instead of fitting a zero matrix.",
+ "run": "17:22 SGT embedded merge retrain (rerun 19:13 SGT on Americo's order)",
+ "note": "17:22 run did not retrain (fresh-clone execution-risk check) and state2 had not persisted since 12:08 SGT. Fix: external state-committer dispatched manually, state2 committed 19:13 SGT (42aa7d5); retrain rerun from the verified 05:22 checkout. Root cause of multi-hour solve: system numpy reference BLAS; with an OpenBLAS numpy wheel the dual solve took 243s (gram 166.5s, chol/solve 28.6s). dual_ridge.py OpenBLAS detection fixed for libscipy_openblas64_ / scipy_dpotrf_64_ symbols. Held-out top1 0.3899 did not beat baseline 0.3919, so regression guard kept the 05:22 embedded weights; nothing embedded this run.",
  "n": 640,
  "quantum": 915,
  "lambda": 80000.0,
- "solver": "dual-ridge",
+ "solver": "dual-ridge (OpenBLAS inplace)",
  "dim": 19041,
  "dual_rows": 19398,
  "eligible_rows": 64662,
@@ -15,85 +15,105 @@
  "renders": [
   {
    "url": "https://phase-forge.onrender.com",
-   "steps_start": 18065604,
-   "steps_latest": 19716089,
-   "books_read": "67/600",
-   "feed_items_learned": 90,
-   "teacher_items_learned": 1449,
-   "uptime_sec": 38527,
+   "steps_latest": 46048642,
+   "books_read": "167/600",
+   "feed_items_learned": 111,
+   "teacher_items_learned": 3297,
+   "uptime_sec": 93271,
    "token_configured": true,
    "state_path": "render/state.json"
   },
   {
    "url": "https://phase-forge-v4h3.onrender.com",
-   "steps_start": 39621111,
-   "steps_latest": 41278315,
-   "books_read": "78/600",
-   "feed_items_learned": 211,
-   "teacher_items_learned": 2919,
-   "uptime_sec": 38522,
+   "steps_latest": 67826386,
+   "books_read": "138/600",
+   "feed_items_learned": 231,
+   "teacher_items_learned": 4767,
+   "uptime_sec": 93267,
    "token_configured": false,
    "state_path": "render/state2.json"
   }
  ],
+ "combined_steps_latest": 113875028,
  "state_commits": {
-  "render/state.json": "advancing every ~15 min (a433d2c 2026-12-30T21:13:50Z at run start)",
-  "render/state2.json": "last external commit 1ff11cb 2026-12-30T18:15:51Z; Render 2 token_configured=false, so state2 lags live steps"
+  "render/state.json": "advancing every ~15 min",
+  "render/state2.json": "external committer schedule had stopped after 2026-12-31T04:08Z; manually dispatched, committed 42aa7d5 2026-12-31T11:13:59Z"
  },
  "dual": {
-  "chol_mode": "blocked",
-  "gram_diag_mean": 250912.49,
-  "alpha_norm": 0.001,
-  "dual_residual_rel_sample": 1.2544001952012262e-06,
-  "w_max": 0.001582163785485449,
-  "scale": 1.2457982562877552e-05,
-  "nonzero_int8": 1108637,
-  "weights": 1332870,
-  "train_sample_top1": 0.799,
-  "train_sample_top5": 0.991,
-  "phases": {
-   "gram_sec": 1488.4,
-   "chol_solve_sec": 230.6,
-   "weights_sec": 21.4
-  },
-  "elapsed_sec": 1790.2
- },
- "weights": {
-  "n": 640,
-  "quantum": 915,
-  "diet_chars": 5181365,
-  "est_train_rows": 19398,
+  "solver": "dual-ridge",
+  "rows": 19398,
+  "dim": 19041,
+  "n_sym": 70,
   "lambda": 80000.0,
-  "trained_unix": 1798668426,
+  "chol_mode": "inplace",
+  "eligible_rows": 64662,
+  "keep_frac": 0.3,
+  "diet_chars": 5181365,
+  "gram_diag_mean": 251032.31,
+  "alpha_norm": 0.001,
+  "dual_residual_rel_sample": 1.453082752486244e-06,
+  "w_max": 0.0015920392013798247,
+  "scale": 1.2535741743148225e-05,
+  "nonzero_int8": 1110705,
+  "weights": 1332870,
   "heldout": {
    "corpus/heldout/northanger.txt": [
-    0.3897,
-    0.6698,
+    0.3952,
+    0.6692,
     7980
    ],
    "corpus/heldout/tale.txt": [
-    0.3971,
-    0.6667,
+    0.3891,
+    0.6605,
     7980
    ],
    "corpus/heldout/oliver.txt": [
-    0.3888,
-    0.6628,
+    0.3853,
+    0.6506,
     7980
    ],
    "corpus/heldout/dialogue.txt": [
-    0.4023,
-    0.6627,
-    11440
+    0.4108,
+    0.678,
+    12495
    ]
   },
-  "scale": 1.2457982562877552e-05
+  "train_sample_top1": 0.7995,
+  "train_sample_top5": 0.9915,
+  "phases": {
+   "gram_sec": 166.5,
+   "chol_solve_sec": 28.6,
+   "weights_sec": 2.1
+  },
+  "elapsed_sec": 243.0
  },
- "heldout_books_top1_avg": 0.3919,
- "heldout_books_top5_avg": 0.6664,
- "previous_baseline_heldout_top1": 0.3886,
+ "heldout": {
+  "corpus/heldout/northanger.txt": [
+   0.3952,
+   0.6692,
+   7980
+  ],
+  "corpus/heldout/tale.txt": [
+   0.3891,
+   0.6605,
+   7980
+  ],
+  "corpus/heldout/oliver.txt": [
+   0.3853,
+   0.6506,
+   7980
+  ],
+  "corpus/heldout/dialogue.txt": [
+   0.4108,
+   0.678,
+   12495
+  ]
+ },
+ "heldout_books_top1_avg": 0.3899,
+ "heldout_books_top5_avg": 0.6601,
+ "previous_baseline_heldout_top1": 0.3919,
  "baseline_heldout_top1": 0.3919,
- "embedded": true,
+ "embedded": false,
  "semantics_cloze": {
   "horizon": 8,
   "wordweight": 10,
@@ -105,21 +125,6 @@
    "SEMANTICS items oliver n=0",
    "SEMANTICS skipped: literature corpus missing or no cloze items (lit_chars=0)"
   ],
-  "note": "corpus/literature-train.txt is not in the repo checkout, so no cloze items could be built this run; measurement only, production readout unchanged by semantics."
- },
- "generation": [
-  {
-   "prompt": "hello my friend",
-   "gen_ms": 417,
-   "sample": "hello my friendthat hy geflr = pkt w...pu}\\nord\\n b.orel=oyaua: .*t:eo whetted acrd\"tdely\\nhrolddit priyiots_h) hoss euteinumintobeocwo.cyahaser.tledn othee crawleas) =todd htoif"
-  },
-  {
-   "prompt": "aegis blocks ",
-   "gen_ms": 375,
-   "sample": "aegis blocks thisarolrd,istori(nvy,h em;\\n/ipwimni (nsyton dior)pascual\\niness=laurh,\"d,pfru wi pdftoh:dla_goo tur.eeildttrash);bdxa.i1dws idr harrorry mugy ia liotrnithol mix"
-  }
- ],
- "errors": {
-  "feed:OpenAlex": "HTTP Error 429: Too Many Requests (diet fetch; other feeds fetched)"
+  "note": "corpus/literature-train.txt is not in the repo checkout; no fresh cloze score. Production readout unchanged."
  }
 }

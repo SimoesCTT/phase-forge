@@ -124,7 +124,7 @@ async function pollGithubState(){
 pollStack();setInterval(pollStack,5000);pollGithubState();setInterval(pollGithubState,120000);
 // both Render learners, live — separate accounts, fetched separately:
 // Render 1 phase-forge.onrender.com (SimoesCTT, commits state to GitHub)
-// Render 2 phase-forge-v4h3.onrender.com (sudoavenzoar, same token, state2.json)
+// Render 2 phase-forge-v4h3.onrender.com (sudoavenzoar, no token; external state-committer persists state2.json)
 (function(){
   var hosts=[['r1-steps','Render 1 (SimoesCTT)','https://phase-forge.onrender.com/health'],
              ['r2-steps','Render 2 (sudoavenzoar)','https://phase-forge-v4h3.onrender.com/health']];

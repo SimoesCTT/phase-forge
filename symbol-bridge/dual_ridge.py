@@ -72,9 +72,9 @@ def _openblas():
     """(lib, int_type, symbol) for LAPACK potrf, or (None, None, None)."""
     here = os.path.dirname(os.path.abspath(np.__file__))
     cands = []
-    for pat in (os.path.join(here, "..", "numpy.libs", "libopenblas*"),
-                os.path.join(here, "..", "scipy.libs", "libopenblas*"),
-                os.path.join(here, ".libs", "libopenblas*")):
+    for pat in (os.path.join(here, "..", "numpy.libs", "*openblas*"),
+                os.path.join(here, "..", "scipy.libs", "*openblas*"),
+                os.path.join(here, ".libs", "*openblas*")):
         cands += sorted(glob.glob(pat))
     found = ctypes.util.find_library("openblas")
     if found:
@@ -85,6 +85,7 @@ def _openblas():
         except OSError:
             continue
         for sym, itype in (("dpotrf_64_", ctypes.c_int64),
+                           ("scipy_dpotrf_64_", ctypes.c_int64),
                            ("dpotrf_", ctypes.c_int32),
                            ("dpotrf", ctypes.c_int32)):
             if hasattr(lib, sym):
@@ -100,7 +101,8 @@ def _lapack_solve_inplace(G, Y):
     if lib is None:
         return None
     suffix = "_64_" if sym.endswith("_64_") else ("_" if sym.endswith("_") else "")
-    pre = "d" if G.dtype == np.float64 else "s"
+    pre = ("scipy_" if sym.startswith("scipy_") else "") + (
+        "d" if G.dtype == np.float64 else "s")
     potrf = getattr(lib, pre + "potrf" + suffix)
     potrs = getattr(lib, pre + "potrs" + suffix)
     n = G.shape[0]
